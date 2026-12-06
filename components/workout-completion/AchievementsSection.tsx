@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../src/theme';
 import { translateExercise } from '../../src/i18n';
+import { formatVolume } from '../../src/utils/workoutStats';
 import { useGamificationStore } from '../../src/store/gamificationStore';
 import {
   MEDAL_RARITY_REWARDS,
@@ -192,7 +193,7 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
             <View key={idx} style={styles.recordDetailRow}>
               <Text style={[styles.recordDetailName, { color: colors.text }]}>{translateExercise(item.name)}</Text>
               <Text style={[styles.recordDetailValue, { color: colors.textMuted }]}>
-                {item.oldVal}{settings.weightUnit} → <Text style={{ color: colors.success, fontWeight: 'bold' }}>{item.newVal}{settings.weightUnit}</Text>
+                {formatVolume(item.oldVal)}{settings.weightUnit} → <Text style={{ color: colors.success, fontWeight: 'bold' }}>{formatVolume(item.newVal)}{settings.weightUnit}</Text>
               </Text>
             </View>
           ))}

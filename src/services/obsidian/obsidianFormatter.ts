@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import { getDB, loadFullWorkoutData } from '../../db/database';
 import i18n, { translateExercise, translateStance } from '../../i18n';
 import { ObsidianSettings } from '../obsidianService';
+import { roundVolume } from '../../utils/workoutStats';
 
 export interface DayLifelogData {
   workouts: any[];
@@ -529,7 +530,7 @@ export const formatExerciseToObsidianMarkdown = (data: ExerciseNoteData): string
       md += `- **MAX重量**: ${maxWeight} kg (${maxRepsAtMaxWeight} reps)\n`;
     }
     if (maxVolumeSet > 0) {
-      md += `- **MAX 1セットボリューム**: ${maxVolumeSet} kg\n`;
+      md += `- **MAX 1セットボリューム**: ${roundVolume(maxVolumeSet)} kg\n`;
     }
     md += `\n---\n\n`;
 

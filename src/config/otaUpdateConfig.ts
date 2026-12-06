@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.79',
+  version: '2.3.80',
   title: {
-    ja: '❤️ 新機能：BLE心拍センサー連携＆自動接続',
-    en: '❤️ New: BLE Heart Rate Sensor & Auto-Connect',
+    ja: '🛠️ ボリューム表示の修正',
+    en: '🛠️ Volume Display Fix',
   },
   notes: {
     ja: [
-      'Google Fitbit Air などのBluetooth心拍計から、ワークアウト中のリアルタイム心拍数をヘッダーに表示・記録できるようになりました。',
-      '一度接続した心拍センサーは、次回のワークアウトタイマー開始時に自動で再接続されます。',
+      '小数点を含む重量で記録した際に、ボリューム表示が長い小数（例: 3073.2000000000003）になって文字が小さく崩れる不具合を修正しました。',
+      'ワークアウト記録画面のボリューム表示を見やすい2行レイアウトに調整しました。',
     ],
     en: [
-      'Added real-time BLE heart rate display & logging during workouts (Google Fitbit Air and standard BLE HR monitors).',
-      'Previously connected sensors now automatically reconnect when the workout timer starts.',
+      'Fixed an issue where decimal weights caused floating-point artifacts (e.g., 3073.2000000000003) and shrunk volume text.',
+      'Improved the volume display layout on active workout cards for better readability.',
     ],
   },
 };

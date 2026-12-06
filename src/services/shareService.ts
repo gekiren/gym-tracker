@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import i18n, { translateExercise } from '../i18n';
+import { formatVolume, roundVolume } from '../utils/workoutStats';
 
 export interface ShareStats {
   totalVolume: number;
@@ -45,6 +46,8 @@ export function calculateShareStats(
       totalVolume += (weight + exBw) * reps;
     });
   });
+
+  totalVolume = roundVolume(totalVolume);
 
   const isLbs = settings.weightUnit === 'lbs';
   const totalVolumeKg = isLbs ? totalVolume * 0.453 : totalVolume;
@@ -100,7 +103,7 @@ export function generateShareText(
   });
 
   let text = i18n.t('ui.share.header', { date: dateStr, title: workout.title });
-  text += i18n.t('ui.share.total_volume', { volume: stats.totalVolume.toLocaleString(), unit: stats.weightUnit });
+  text += i18n.t('ui.share.total_volume', { volume: formatVolume(stats.totalVolume), unit: stats.weightUnit });
   text += i18n.t('ui.share.car_comparison', { count: stats.carCount });
 
   if (stats.totalVolumeKg >= 6000) {

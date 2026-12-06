@@ -4,6 +4,8 @@ import {
   computeAchievements,
   computeStreaks,
   computeWeeklyWorkoutCount,
+  roundVolume,
+  formatVolume,
   WorkoutExercise,
   PastSet,
   DBWorkout
@@ -224,6 +226,61 @@ describe('workoutStats - computeWeeklyWorkoutCount', () => {
     const currentWorkoutStartTime = '2026-06-20T08:00:00';
     const count = computeWeeklyWorkoutCount([], currentWorkoutStartTime);
     expect(count).toBe(1);
+  });
+});
+
+describe('workoutStats - roundVolume and formatVolume', () => {
+  it('eliminates floating-point precision artifacts from screenshot scenario', () => {
+    const raw =
+      30.7 * 10 + 30.7 * 10 +
+      40.7 * 10 + 40.7 * 10 +
+      45.7 * 9 + 45.7 * 9 + 45.7 * 9 + 45.7 * 9;
+    expect(roundVolume(raw)).toBe(3073.2);
+    expect(formatVolume(raw)).toBe('3,073.2');
+  });
+
+  it('preserves up to two decimal places and strips trailing zeros', () => {
+    expect(roundVolume(61.25 * 5)).toBe(306.25);
+    expect(roundVolume(0.1 + 0.2)).toBe(0.3);
+    expect(roundVolume(1000.0000000000001)).toBe(1000);
+    expect(formatVolume(306.25)).toBe('306.25');
+    expect(formatVolume(10000)).toBe('10,000');
+  });
+
+  it('handles zero, negative zero, NaN, and Infinity safely', () => {
+    expect(roundVolume(0)).toBe(0);
+    expect(Object.is(roundVolume(-0), 0)).toBe(true);
+    expect(roundVolume(NaN)).toBe(0);
+    expect(roundVolume(Infinity)).toBe(0);
+    expect(formatVolume(0)).toBe('0');
+  });
+
+  it('prevents false volume PR achievements caused by floating-point epsilon differences', () => {
+    const exercises: WorkoutExercise[] = [
+      {
+        id: 'ex-1',
+        exercise_id: 10,
+        name: 'Dumbbell Row',
+        sets: [
+          { id: 's-1', weight: 30.7, reps: 10, is_completed: true },
+          { id: 's-2', weight: 30.7, reps: 10, is_completed: true },
+          { id: 's-3', weight: 40.7, reps: 10, is_completed: true },
+          { id: 's-4', weight: 40.7, reps: 10, is_completed: true },
+          { id: 's-5', weight: 45.7, reps: 9, is_completed: true },
+          { id: 's-6', weight: 45.7, reps: 9, is_completed: true },
+          { id: 's-7', weight: 45.7, reps: 9, is_completed: true },
+          { id: 's-8', weight: 45.7, reps: 9, is_completed: true },
+        ],
+      },
+    ];
+
+    // Past sets summing to exact 3073.2 without floating-point drift
+    const pastSets: PastSet[] = [
+      { exercise_id: 10, weight: 307.32, reps: 10, workout_id: 1 },
+    ];
+
+    const result = computeAchievements(exercises, pastSets, 70);
+    expect(result.updatedVolumes).toHaveLength(0);
   });
 });
 

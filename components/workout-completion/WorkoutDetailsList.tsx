@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../src/theme';
 import { translateExercise, translateStance } from '../../src/i18n';
+import { formatVolume } from '../../src/utils/workoutStats';
 
 interface SetData {
   id: string | number;
@@ -81,10 +82,10 @@ export const WorkoutDetailsList: React.FC<WorkoutDetailsListProps> = ({
               <View style={styles.exerciseVolumeBadge}>
                 <Text style={[styles.exerciseVolumeLabel, { color: colors.text }]}>{t('ui.history.volume_label')}: </Text>
                 <Text style={[styles.exerciseVolumeValue, { color: colors.text }]}>
-                  {completedSets.reduce((sum, s) => {
+                  {formatVolume(completedSets.reduce((sum, s) => {
                     const exBw = (ex.equipment === '自重' && settings.bodyWeight) ? settings.bodyWeight : 0;
                     return sum + ((s.weight || 0) + exBw) * (s.reps || 0);
-                  }, 0)} {settings.weightUnit}
+                  }, 0))} {settings.weightUnit}
                 </Text>
               </View>
             </View>

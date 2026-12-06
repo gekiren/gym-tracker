@@ -5,6 +5,7 @@ import { format, startOfWeek, startOfMonth, endOfMonth, endOfWeek, eachDayOfInte
 import { useAppTheme } from '../../src/theme';
 import { useTranslation } from 'react-i18next';
 import { getExerciseCalendarDates, getExerciseMonthSummary } from '../../src/db/database';
+import { formatVolume } from '../../src/utils/workoutStats';
 
 interface HistoryCalendarModalProps {
   visible: boolean;
@@ -184,7 +185,7 @@ export function HistoryCalendarModal({
               <View style={styles.summaryStatBlock}>
                 <Text style={[styles.summaryStatLabel, { color: colors.textMuted }]}>{isJa ? '総ボリューム' : 'Total Volume'}</Text>
                 <Text style={[styles.summaryStatValue, { color: colors.text }]}>
-                  {volume > 0 ? `${volume.toLocaleString()} ${weightUnit}` : '-'}
+                  {volume > 0 ? `${formatVolume(volume)} ${weightUnit}` : '-'}
                 </Text>
               </View>
               <View style={styles.summaryStatBlock}>

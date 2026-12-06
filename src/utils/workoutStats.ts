@@ -63,6 +63,25 @@ export interface AchievementItem {
 }
 
 /**
+ * ボリューム値の浮動小数点誤差を除去し、小数第2位で丸める
+ */
+export const roundVolume = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  const rounded = Math.round((value + Math.sign(value) * Number.EPSILON) * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
+};
+
+/**
+ * ボリューム値を丸めた上で3桁区切り文字列にフォーマットする
+ */
+export const formatVolume = (value: number): string => {
+  const rounded = roundVolume(value);
+  const [intPart, decPart] = String(rounded).split('.');
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return decPart !== undefined ? `${grouped}.${decPart}` : grouped;
+};
+
+/**
  * 1RMの計算（丸めあり）
  */
 export const calculateRM = (weight: number | null, reps: number | null): number | null => {
@@ -178,7 +197,9 @@ export const computeAchievements = (
 
     // 現在のボリューム
     const exBw = (ex.equipment === '自重' && bodyWeight) ? bodyWeight : 0;
-    const currentVolume = completedSets.reduce((sum, s) => sum + ((s.weight ?? 0) + exBw) * (s.reps ?? 0), 0);
+    const currentVolume = roundVolume(
+      completedSets.reduce((sum, s) => sum + ((s.weight ?? 0) + exBw) * (s.reps ?? 0), 0)
+    );
 
     // 過去の該当エクササイズのセットデータ
     const exercisePastSets = pastSets.filter(s => s.exercise_id === ex.exercise_id);
@@ -205,7 +226,7 @@ export const computeAchievements = (
         const setVol = ((s.weight ?? 0) + exBw) * (s.reps ?? 0);
         volumeMap[s.workout_id] = (volumeMap[s.workout_id] || 0) + setVol;
       });
-      const pastMaxVolume = Math.max(...Object.values(volumeMap), 0);
+      const pastMaxVolume = roundVolume(Math.max(...Object.values(volumeMap), 0));
 
       if (currentVolume > pastMaxVolume) {
         updatedVolumes.push({ name: ex.name, oldVal: pastMaxVolume, newVal: currentVolume });
@@ -507,7 +528,7 @@ export const calculateWorkoutPRStats = (
     });
 
     const avgRatio = validExCount > 0 ? sumRatio / validExCount : 100;
-    const actualVol = workoutTotalVol[wId] || 0;
+    const actualVol = roundVolume(workoutTotalVol[wId] || 0);
     const roundedRatio = Math.round(avgRatio * 10) / 10;
     const prTargetVol = roundedRatio > 0 ? Math.round((actualVol * 100) / roundedRatio) : actualVol;
 
