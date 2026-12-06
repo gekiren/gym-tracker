@@ -5,7 +5,7 @@
       "ja": "./locales/ja.json"
     },
     "slug": "gym-tracker",
-    "version": "2.3.52",
+    "version": "2.3.78",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "gymtracker",
@@ -25,12 +25,13 @@
         "NSHealthShareUsageDescription": "ワークアウト中の心拍数および消費カロリーデータを表示・記録するためにヘルスケアデータにアクセスします。",
         "NSHealthUpdateUsageDescription": "ワークアウトデータをヘルスケアに記録するためにアクセスします。",
         "NSCalendarsUsageDescription": "24時間管理の予定取り込みおよび実績を書き出すためにカレンダーにアクセスします。",
-        "NSCalendarsFullAccessUsageDescription": "24時間管理の予定取り込みおよび実績を書き出すためにカレンダーにアクセスします。"
+        "NSCalendarsFullAccessUsageDescription": "24時間管理の予定取り込みおよび実績を書き出すためにカレンダーにアクセスします。",
+        "NSBluetoothAlwaysUsageDescription": "ワークアウト中の心拍数をBluetooth心拍計（Fitbit Air等）からリアルタイムに読み取るためにBluetoothを使用します。"
       }
     },
     "android": {
       "package": "com.gekirennomad.trenote",
-      "versionCode": 50,
+      "versionCode": 51,
       "permissions": [
         "com.android.vending.BILLING",
         "android.permission.SCHEDULE_EXACT_ALARM",
@@ -92,6 +93,7 @@
         }
       ],
       "react-native-health-connect",
+      "./withAndroidBleHeartRate",
       "./withAndroidAssets",
       "./withAndroidWidget",
       "expo-router",

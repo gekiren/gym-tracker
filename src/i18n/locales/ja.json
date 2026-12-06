@@ -801,6 +801,33 @@
       "close": "閉じる",
       "next_rank_short": "次: {{name}}",
       "max_rank_short": "最高ランク"
+    },
+    "heart_rate": {
+      "modal_title": "心拍数センサー (BLE)",
+      "close": "閉じる",
+      "status_connected": "接続済み",
+      "status_connecting": "接続中...",
+      "status_reconnecting": "再接続中...",
+      "status_scanning": "センサーを検索中...",
+      "status_idle": "未接続",
+      "status_unavailable": "Bluetooth未対応",
+      "permission_denied": "Bluetooth権限が許可されていません",
+      "connection_failed": "センサーへの接続に失敗しました",
+      "bpm_unit": "bpm",
+      "sensor_no_contact": "装着が検出されていません（-- 表示）",
+      "avg_short": "平均",
+      "max_short": "最大",
+      "disconnect": "切断する",
+      "unavailable_message": "このアプリバージョンではBluetooth心拍計連携が組み込まれていません。ネイティブビルドの更新が必要です。",
+      "saved_device_label": "前回接続したセンサー",
+      "forget_device": "記憶を解除",
+      "reconnect_saved": "前回のセンサーに接続",
+      "scan_start": "センサーを検索",
+      "scan_stop": "検索を停止",
+      "discovered_devices": "検出されたデバイス",
+      "fitbit_guide_title": "Google Fitbit Air 接続手順",
+      "fitbit_guide_body": "1. スマホの「Google Health」アプリを開く\n2. Fitbit Air のデバイス設定 →「心拍数の共有」をオン（推奨：「常に表示」もオン）\n3. 腕に装着した状態で「センサーを検索」をタップし、Fitbit Air を選択",
+      "heart_rate_label": "心拍数 (平均/最大)"
     }
   },
   "exercises": {

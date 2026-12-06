@@ -74,6 +74,8 @@ export interface WorkoutCompletionData {
     end_time: string;
     notes: string | null;
     calories: number | null;
+    avg_heart_rate?: number | null;
+    max_heart_rate?: number | null;
     exercises: ActiveExercise[];
   };
   achievements: WorkoutCompletionAchievement;

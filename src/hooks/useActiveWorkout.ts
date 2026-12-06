@@ -9,6 +9,7 @@ import { translateExercise } from '../i18n';
 import { computeCalories, computeAchievements, computeStreaks, computeWeeklyWorkoutCount } from '../utils/workoutStats';
 import { writeWorkoutToHealthConnect } from '../services/health/healthWriter';
 import { isTreadmillExercise } from '../utils/exerciseUtils';
+import { useHeartRateStore } from '../store/heartRateStore';
 
 export interface StanceModalTarget {
   type: 'set';
@@ -126,6 +127,7 @@ export function useActiveWorkout() {
 
   const confirmDiscardWorkout = useCallback(() => {
     setPauseModalVisible(false);
+    useHeartRateStore.getState().resetSessionAndDisconnect().catch(() => {});
     endWorkout();
     router.dismiss();
   }, [endWorkout]);
@@ -253,7 +255,18 @@ export function useActiveWorkout() {
         console.warn('Failed to compute streaks', e);
       }
 
-      const workoutId = await saveWorkout(savedTitle, savedStartTime, et, workoutNotes, completedExercises, roundedCalories);
+      const { avgHeartRate, maxHeartRate } = useHeartRateStore.getState().getSessionSummary();
+
+      const workoutId = await saveWorkout(
+        savedTitle,
+        savedStartTime,
+        et,
+        workoutNotes,
+        completedExercises,
+        roundedCalories,
+        avgHeartRate,
+        maxHeartRate
+      );
 
       // Health Connect 自動書き込み（非同期・非ブロッキング）
       const exerciseNames = completedExercises.map((ex) => ex.name).filter(Boolean);
@@ -283,6 +296,8 @@ export function useActiveWorkout() {
           end_time: et,
           notes: workoutNotes || null,
           calories: roundedCalories,
+          avg_heart_rate: avgHeartRate,
+          max_heart_rate: maxHeartRate,
           exercises: completedExercises,
         },
         achievements: {
@@ -296,6 +311,7 @@ export function useActiveWorkout() {
         },
       });
 
+      useHeartRateStore.getState().resetSessionAndDisconnect().catch(() => {});
       endWorkout();
       router.replace('/workout-completion');
     } catch (e) {

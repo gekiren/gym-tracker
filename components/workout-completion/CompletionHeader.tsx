@@ -8,11 +8,23 @@ interface CompletionHeaderProps {
   title: string;
   durationMin: number | null;
   calories: number | null;
+  avgHeartRate?: number | null;
+  maxHeartRate?: number | null;
   t: (key: string) => string;
 }
 
-export const CompletionHeader: React.FC<CompletionHeaderProps> = React.memo(({ title, durationMin, calories, t }) => {
+export const CompletionHeader: React.FC<CompletionHeaderProps> = React.memo(({
+  title,
+  durationMin,
+  calories,
+  avgHeartRate,
+  maxHeartRate,
+  t,
+}) => {
   const { colors } = useAppTheme();
+  const hasHeartRate =
+    (typeof avgHeartRate === 'number' && avgHeartRate > 0) ||
+    (typeof maxHeartRate === 'number' && maxHeartRate > 0);
 
   return (
     <>
@@ -38,6 +50,14 @@ export const CompletionHeader: React.FC<CompletionHeaderProps> = React.memo(({ t
           <View style={[styles.metaBadge, { borderColor: colors.border }]}>
             <Ionicons name="flame" size={16} color="#ff5722" />
             <Text style={[styles.metaBadgeText, { color: colors.text }]}>{calories} kcal</Text>
+          </View>
+        )}
+        {hasHeartRate && (
+          <View style={[styles.metaBadge, { borderColor: colors.border }]}>
+            <Ionicons name="heart" size={16} color="#ef4444" />
+            <Text style={[styles.metaBadgeText, { color: colors.text }]}>
+              {t('ui.heart_rate.avg_short')} {avgHeartRate ?? '-'} / {t('ui.heart_rate.max_short')} {maxHeartRate ?? '-'} {t('ui.heart_rate.bpm_unit')}
+            </Text>
           </View>
         )}
       </View>
@@ -74,9 +94,10 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
+    gap: 10,
     marginBottom: 24,
   },
   metaBadge: {

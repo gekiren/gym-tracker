@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from 'r
 import { ScrollView, TouchableOpacity as GHTouchableOpacity } from 'react-native-gesture-handler';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useTranslation } from 'react-i18next';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../src/theme';
@@ -18,6 +18,9 @@ import { calculateRM } from '../src/utils/workoutStats';
 import { useActiveWorkout } from '../src/hooks/useActiveWorkout';
 import { ActiveWorkoutHeaderLeft, ActiveWorkoutHeaderRight } from '../components/active-workout/ActiveWorkoutHeader';
 import { ActiveExerciseCard } from '../components/active-workout/ActiveExerciseCard';
+import { HeartRateHeaderBadge } from '../components/active-workout/HeartRateHeaderBadge';
+import { HeartRateDeviceModal } from '../components/active-workout/HeartRateDeviceModal';
+import { useHeartRateStore } from '../src/store/heartRateStore';
 
 function KeepAwakeController() {
   useKeepAwake();
@@ -78,6 +81,23 @@ export default function ActiveWorkoutScreen() {
   const insets = useSafeAreaInsets();
   const isAndroid = Platform.OS === 'android';
   const safeBottomOffset = isAndroid ? (insets.bottom === 0 ? 48 : insets.bottom) : insets.bottom;
+  const [hrModalVisible, setHrModalVisible] = useState(false);
+  const autoConnectAttemptedRef = useRef(false);
+
+  useEffect(() => {
+    useHeartRateStore.getState().loadSavedDevice();
+  }, []);
+
+  useEffect(() => {
+    if (!isWorkoutStarted) {
+      autoConnectAttemptedRef.current = false;
+      return;
+    }
+    if (!autoConnectAttemptedRef.current) {
+      autoConnectAttemptedRef.current = true;
+      useHeartRateStore.getState().autoConnectOnTimerStart().catch(() => {});
+    }
+  }, [isWorkoutStarted]);
 
   const handleOpenStanceModal = useCallback(
     (target: { type: 'set'; exId: string; setId?: string; currentValue: string | null }) => {
@@ -93,8 +113,10 @@ export default function ActiveWorkoutScreen() {
       <Stack.Screen
         options={{
           title: '',
+          headerTitleAlign: 'left',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
+          headerTitle: () => <HeartRateHeaderBadge onPress={() => setHrModalVisible(true)} />,
           headerLeft: () => <ActiveWorkoutHeaderLeft t={t} onBack={handleBack} />,
           headerRight: () => (
             <ActiveWorkoutHeaderRight
@@ -250,6 +272,12 @@ export default function ActiveWorkoutScreen() {
         onSave={confirmSaveWorkout}
         saveText={t('ui.active_workout.alert_finish_save')}
         cancelText={t('ui.active_workout.cancel')}
+      />
+
+      {/* BLE 心拍数センサー接続モーダル */}
+      <HeartRateDeviceModal
+        visible={hrModalVisible}
+        onClose={() => setHrModalVisible(false)}
       />
     </View>
   );

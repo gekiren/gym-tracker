@@ -128,6 +128,15 @@ export default function WorkoutDetailsScreen() {
               <Text style={[styles.dateText, { color: colors.textMuted }]}>{workout.calories} kcal</Text>
             </>
           )}
+          {(workout.avg_heart_rate || workout.max_heart_rate) && (
+            <>
+              <Text style={{ color: colors.textMuted, marginHorizontal: 8 }}>•</Text>
+              <Ionicons name="heart-outline" size={16} color="#ef4444" style={{ marginRight: 6 }} />
+              <Text style={[styles.dateText, { color: colors.textMuted }]}>
+                {t('ui.heart_rate.avg_short')} {workout.avg_heart_rate ?? '-'} / {t('ui.heart_rate.max_short')} {workout.max_heart_rate ?? '-'} {t('ui.heart_rate.bpm_unit')}
+              </Text>
+            </>
+          )}
         </View>
 
         {workout.notes ? (
@@ -272,7 +281,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   headerActionBtn: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16, paddingBottom: 100 },
-  metaHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, justifyContent: 'center' },
+  metaHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 16, justifyContent: 'center', rowGap: 4 },
   dateText: { fontSize: 14, fontWeight: '500' },
   workoutNotes: { flexDirection: 'row', backgroundColor: 'rgba(79, 172, 254, 0.1)', padding: 12, borderRadius: 12, marginBottom: 24 },
   workoutNotesText: { fontSize: 14, flex: 1, lineHeight: 20 },

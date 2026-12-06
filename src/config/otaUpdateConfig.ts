@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.78',
+  version: '2.3.79',
   title: {
-    ja: '🏋️ 新機能：実効1RM ＆ ウォームアップセット設定',
-    en: '🏋️ New: Effective 1RM & Warm-up Sets',
+    ja: '❤️ 新機能：BLE心拍センサー連携＆自動接続',
+    en: '❤️ New: BLE Heart Rate Sensor & Auto-Connect',
   },
   notes: {
     ja: [
-      '設定から有効化できる「ウォームアップセット機能」を追加しました（過去最大1RM比での自動判定、未完了セット番号の長押し切替、ボリューム・PR・グラフからの除外に対応）。',
-      '設定から有効化できる新指標「実効1RM」を追加しました（ワークアウト中の完了／予定実効1RM表示、種目詳細グラフでの最大重量別フィルターに対応）。',
+      'Google Fitbit Air などのBluetooth心拍計から、ワークアウト中のリアルタイム心拍数をヘッダーに表示・記録できるようになりました。',
+      '一度接続した心拍センサーは、次回のワークアウトタイマー開始時に自動で再接続されます。',
     ],
     en: [
-      'Added optional "Warm-up Sets" in Settings (auto-detection by % of max 1RM, long-press incomplete set numbers to toggle, excluded from volume/PR/charts).',
-      'Added optional "Effective 1RM" metric in Settings (live completed/planned Effective 1RM during workouts and max-weight filtering in exercise charts).',
+      'Added real-time BLE heart rate display & logging during workouts (Google Fitbit Air and standard BLE HR monitors).',
+      'Previously connected sensors now automatically reconnect when the workout timer starts.',
     ],
   },
 };
