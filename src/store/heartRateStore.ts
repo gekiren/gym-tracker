@@ -5,9 +5,11 @@ import {
   clearBleListeners,
   connectAndSubscribeHeartRate,
   disconnectHeartRateDevice,
+  hasBlePermissions,
   isBleHeartRateAvailable,
   startHeartRateScan,
   stopHeartRateScan,
+  waitForDeviceInQuickScan,
   type BleHeartRateDevice,
 } from '../services/bleHeartRateService';
 import { useWorkoutStore } from './workoutStore';
@@ -41,12 +43,14 @@ interface HeartRateState {
   savedDevice: BleHeartRateDevice | null;
   discoveredDevices: BleHeartRateDevice[];
   sessionStats: HeartRateSessionStats;
+  manuallyDisconnectedInSession: boolean;
 
   loadSavedDevice: () => Promise<void>;
   startScan: () => Promise<void>;
   stopScan: () => Promise<void>;
   connectToDevice: (device: BleHeartRateDevice) => Promise<boolean>;
   reconnectSavedDevice: () => Promise<boolean>;
+  autoConnectOnTimerStart: () => Promise<boolean>;
   disconnect: (options?: { forgetDevice?: boolean }) => Promise<void>;
   getSessionSummary: () => { avgHeartRate: number | null; maxHeartRate: number | null };
   resetSessionAndDisconnect: () => Promise<void>;
@@ -208,6 +212,7 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
   savedDevice: null,
   discoveredDevices: [],
   sessionStats: { count: 0, sum: 0, max: 0 },
+  manuallyDisconnectedInSession: false,
 
   loadSavedDevice: async () => {
     const available = isBleHeartRateAvailable();
@@ -292,6 +297,7 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
       status: 'connecting',
       errorCode: null,
       errorMessage: null,
+      manuallyDisconnectedInSession: false,
     });
 
     try {
@@ -331,6 +337,86 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
     return get().connectToDevice(target);
   },
 
+  autoConnectOnTimerStart: async () => {
+    if (!isBleHeartRateAvailable()) return false;
+
+    if (!get().savedDevice) {
+      await get().loadSavedDevice();
+    }
+
+    const state = get();
+    const target = state.savedDevice;
+    if (
+      !target ||
+      state.manuallyDisconnectedInSession ||
+      state.connectedDevice !== null ||
+      state.status === 'connected' ||
+      state.status === 'connecting' ||
+      state.status === 'reconnecting' ||
+      state.status === 'scanning' ||
+      state.status === 'unavailable'
+    ) {
+      return false;
+    }
+
+    const permitted = await hasBlePermissions();
+    if (!permitted) {
+      return false;
+    }
+
+    intentionalDisconnect = false;
+    reconnectAttempt = 0;
+    clearReconnectTimer();
+    ensureBleListenersAttached(set, get);
+
+    set({
+      status: 'connecting',
+      errorCode: null,
+      errorMessage: null,
+    });
+
+    try {
+      await connectAndSubscribeHeartRate(target.id);
+      set({
+        status: 'connected',
+        connectedDevice: target,
+        currentBpm: null,
+        sensorContact: null,
+        errorCode: null,
+        errorMessage: null,
+      });
+      return true;
+    } catch {
+      try {
+        const found = await waitForDeviceInQuickScan(target.id, 4000);
+        if (found && !intentionalDisconnect) {
+          await connectAndSubscribeHeartRate(target.id);
+          set({
+            status: 'connected',
+            connectedDevice: target,
+            currentBpm: null,
+            sensorContact: null,
+            errorCode: null,
+            errorMessage: null,
+          });
+          return true;
+        }
+      } catch {
+        // サイレント失敗として扱う
+      }
+
+      if (get().status === 'connecting') {
+        set({
+          status: 'idle',
+          errorCode: null,
+          errorMessage: null,
+          connectedDevice: null,
+        });
+      }
+      return false;
+    }
+  },
+
   disconnect: async (options) => {
     intentionalDisconnect = true;
     reconnectAttempt = 0;
@@ -355,6 +441,7 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
       sensorContact: null,
       connectedDevice: null,
       savedDevice: options?.forgetDevice ? null : state.savedDevice,
+      manuallyDisconnectedInSession: true,
       errorCode: null,
       errorMessage: null,
     }));
@@ -394,6 +481,7 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
       connectedDevice: null,
       discoveredDevices: [],
       sessionStats: { count: 0, sum: 0, max: 0 },
+      manuallyDisconnectedInSession: false,
     });
   },
 }));

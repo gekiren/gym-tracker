@@ -114,6 +114,34 @@ export async function requestBlePermissions(): Promise<boolean> {
   }
 }
 
+export async function hasBlePermissions(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'ios') return true;
+  if (Platform.OS !== 'android') return false;
+
+  try {
+    const apiLevel = typeof Platform.Version === 'number'
+      ? Platform.Version
+      : parseInt(String(Platform.Version), 10);
+
+    if (apiLevel >= 31) {
+      const scanPerm = PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN;
+      const connectPerm = PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT;
+      const targets = [scanPerm, connectPerm].filter(Boolean);
+      if (targets.length === 0) return false;
+
+      const checks = await Promise.all(targets.map((perm) => PermissionsAndroid.check(perm)));
+      return checks.every(Boolean);
+    }
+
+    const locationPerm = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
+    if (!locationPerm) return true;
+    return await PermissionsAndroid.check(locationPerm);
+  } catch {
+    return false;
+  }
+}
+
 async function ensureStarted(): Promise<typeof BleManagerType> {
   const bleManager = getBleManager();
   if (!bleManager) {
@@ -224,6 +252,68 @@ export async function stopHeartRateScan(): Promise<void> {
     await bleManager.stopScan();
   } catch {
     // ignore if already stopped
+  }
+}
+
+export async function waitForDeviceInQuickScan(
+  deviceId: string,
+  timeoutMs: number = 4000
+): Promise<boolean> {
+  const bleManager = await ensureStarted();
+  const targetIdLower = deviceId.trim().toLowerCase();
+  let tempSub: EventSubscription | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const cleanupTemp = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (tempSub) {
+      try {
+        tempSub.remove();
+      } catch {
+        // ignore
+      }
+      tempSub = null;
+    }
+  };
+
+  try {
+    return await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (found: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(found);
+      };
+
+      tempSub = bleManager.onDiscoverPeripheral((peripheral: BleDiscoverPeripheralEvent) => {
+        if (peripheral?.id && peripheral.id.trim().toLowerCase() === targetIdLower) {
+          finish(true);
+        }
+      });
+
+      timer = setTimeout(() => {
+        finish(false);
+      }, timeoutMs);
+
+      const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
+      bleManager
+        .scan({
+          serviceUUIDs: [HR_SERVICE_FULL_UUID],
+          seconds,
+          allowDuplicates: false,
+        })
+        .catch(() => {
+          finish(false);
+        });
+    });
+  } catch {
+    return false;
+  } finally {
+    cleanupTemp();
+    await stopHeartRateScan();
   }
 }
 

@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from 'r
 import { ScrollView, TouchableOpacity as GHTouchableOpacity } from 'react-native-gesture-handler';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useTranslation } from 'react-i18next';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../src/theme';
@@ -82,10 +82,22 @@ export default function ActiveWorkoutScreen() {
   const isAndroid = Platform.OS === 'android';
   const safeBottomOffset = isAndroid ? (insets.bottom === 0 ? 48 : insets.bottom) : insets.bottom;
   const [hrModalVisible, setHrModalVisible] = useState(false);
+  const autoConnectAttemptedRef = useRef(false);
 
   useEffect(() => {
     useHeartRateStore.getState().loadSavedDevice();
   }, []);
+
+  useEffect(() => {
+    if (!isWorkoutStarted) {
+      autoConnectAttemptedRef.current = false;
+      return;
+    }
+    if (!autoConnectAttemptedRef.current) {
+      autoConnectAttemptedRef.current = true;
+      useHeartRateStore.getState().autoConnectOnTimerStart().catch(() => {});
+    }
+  }, [isWorkoutStarted]);
 
   const handleOpenStanceModal = useCallback(
     (target: { type: 'set'; exId: string; setId?: string; currentValue: string | null }) => {
