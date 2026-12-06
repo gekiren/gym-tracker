@@ -804,6 +804,33 @@
       "close": "Close",
       "next_rank_short": "Next: {{name}}",
       "max_rank_short": "MAX Rank"
+    },
+    "heart_rate": {
+      "modal_title": "Heart Rate Sensor (BLE)",
+      "close": "Close",
+      "status_connected": "Connected",
+      "status_connecting": "Connecting...",
+      "status_reconnecting": "Reconnecting...",
+      "status_scanning": "Scanning for sensors...",
+      "status_idle": "Not connected",
+      "status_unavailable": "Bluetooth unavailable",
+      "permission_denied": "Bluetooth permission was denied",
+      "connection_failed": "Failed to connect to the sensor",
+      "bpm_unit": "bpm",
+      "sensor_no_contact": "No skin contact detected (--)",
+      "avg_short": "Avg",
+      "max_short": "Max",
+      "disconnect": "Disconnect",
+      "unavailable_message": "Bluetooth heart rate support is not included in this binary. Please update with a new native build.",
+      "saved_device_label": "Previously Connected Sensor",
+      "forget_device": "Forget",
+      "reconnect_saved": "Reconnect Saved Sensor",
+      "scan_start": "Scan for Sensors",
+      "scan_stop": "Stop Scanning",
+      "discovered_devices": "Discovered Devices",
+      "fitbit_guide_title": "Google Fitbit Air Setup",
+      "fitbit_guide_body": "1. Open the Google Health app on your phone\n2. Go to Fitbit Air device settings and turn on 'Share heart rate' (recommended: also enable 'Always visible')\n3. Wear the band snugly, tap 'Scan for Sensors', and select Fitbit Air",
+      "heart_rate_label": "HR (Avg/Max)"
     }
   },
   "exercises": {

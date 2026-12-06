@@ -57,6 +57,8 @@ export default function WorkoutCompletionScreen() {
           title={workout.title || t('ui.home.free_workout_title')}
           durationMin={durationMin}
           calories={workout.calories}
+          avgHeartRate={workout.avg_heart_rate}
+          maxHeartRate={workout.max_heart_rate}
           t={t}
         />
 

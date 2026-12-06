@@ -25,7 +25,8 @@
         "NSHealthShareUsageDescription": "ワークアウト中の心拍数および消費カロリーデータを表示・記録するためにヘルスケアデータにアクセスします。",
         "NSHealthUpdateUsageDescription": "ワークアウトデータをヘルスケアに記録するためにアクセスします。",
         "NSCalendarsUsageDescription": "24時間管理の予定取り込みおよび実績を書き出すためにカレンダーにアクセスします。",
-        "NSCalendarsFullAccessUsageDescription": "24時間管理の予定取り込みおよび実績を書き出すためにカレンダーにアクセスします。"
+        "NSCalendarsFullAccessUsageDescription": "24時間管理の予定取り込みおよび実績を書き出すためにカレンダーにアクセスします。",
+        "NSBluetoothAlwaysUsageDescription": "ワークアウト中の心拍数をBluetooth心拍計（Fitbit Air等）からリアルタイムに読み取るためにBluetoothを使用します。"
       }
     },
     "android": {
@@ -92,6 +93,7 @@
         }
       ],
       "react-native-health-connect",
+      "./withAndroidBleHeartRate",
       "./withAndroidAssets",
       "./withAndroidWidget",
       "expo-router",

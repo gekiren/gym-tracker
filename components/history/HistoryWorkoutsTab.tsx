@@ -298,6 +298,14 @@ export const HistoryWorkoutsTab: React.FC<HistoryWorkoutsTabProps> = ({
                   <Text style={styles.statLabel}>{t('ui.common.calories') || 'Calories'}</Text>
                   <Text style={styles.statValue}>{w.calories ? `${w.calories} kcal` : '-'}</Text>
                 </View>
+                {(w.avg_heart_rate || w.max_heart_rate) && (
+                  <View style={styles.statBlock}>
+                    <Text style={styles.statLabel}>{t('ui.heart_rate.heart_rate_label')}</Text>
+                    <Text style={styles.statValue}>
+                      {w.avg_heart_rate ?? '-'} / {w.max_heart_rate ?? '-'}
+                    </Text>
+                  </View>
+                )}
               </View>
             </TouchableOpacity>
           );
