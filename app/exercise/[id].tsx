@@ -42,7 +42,7 @@ import { WeightStepManagement } from '../../components/exercise-detail/WeightSte
 import { WarmupThresholdManagement } from '../../components/exercise-detail/WarmupThresholdManagement';
 import { ExerciseCharts } from '../../components/exercise-detail/ExerciseCharts';
 import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
-import { calculateEffective1RM, calculateRM } from '../../src/utils/workoutStats';
+import { calculateEffective1RM, calculateRM, formatVolume, roundVolume } from '../../src/utils/workoutStats';
 
 const INITIAL_PAGE_SIZE = 10;
 const LOAD_MORE_PAGE_SIZE = 20;
@@ -83,11 +83,13 @@ const ExerciseHistoryCard = memo(({
   onCardLayout,
 }: ExerciseHistoryCardProps) => {
   const dailyVolume = useMemo(() => {
-    return item.sets.reduce((sum: number, s: any) => {
-      const w = parseFloat(s.weight) || 0;
-      const r = parseInt(s.reps, 10) || 0;
-      return sum + (w * r);
-    }, 0);
+    return roundVolume(
+      item.sets.reduce((sum: number, s: any) => {
+        const w = parseFloat(s.weight) || 0;
+        const r = parseInt(s.reps, 10) || 0;
+        return sum + (w * r);
+      }, 0)
+    );
   }, [item.sets]);
 
   const dailyEffective1RM = useMemo(() => {
@@ -127,7 +129,7 @@ const ExerciseHistoryCard = memo(({
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('ui.history.volume_label')}: </Text>
               <Text style={{ color: colors.primary, fontSize: 13, fontWeight: 'bold' }}>
-                {dailyVolume} {weightUnit}
+                {formatVolume(dailyVolume)} {weightUnit}
               </Text>
             </View>
           )}

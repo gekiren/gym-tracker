@@ -10,7 +10,7 @@ import { triggerDebouncedDriveUpload } from '../../services/googleDrive/driveSyn
 import { translateExercise } from '../../i18n';
 import { WorkoutExercise, WorkoutRow, WorkoutExerciseRow, WorkoutSetRow, WorkoutSet, WorkoutWithStats, FullWorkoutData } from '../types';
 import { isTreadmillExercise } from '../../utils/exerciseUtils';
-import { calculateEffective1RM, calculateRM, calculateWorkoutPRStats, RawWorkoutSetRow, WorkoutPRStat } from '../../utils/workoutStats';
+import { calculateEffective1RM, calculateRM, calculateWorkoutPRStats, RawWorkoutSetRow, roundVolume, WorkoutPRStat } from '../../utils/workoutStats';
 
 export const saveWorkout = async (
   title: string,
@@ -327,7 +327,7 @@ export const getExerciseChartSummary = async (
   return Array.from(grouped.values()).map((entry) => ({
     workout_id: entry.workout_id,
     start_time: entry.start_time,
-    volume: entry.volume,
+    volume: roundVolume(entry.volume),
     sets_count: entry.sets_count,
     max_1rm: entry.max_1rm,
     effective_1rm: calculateEffective1RM(entry.sets) ?? 0,
@@ -449,7 +449,7 @@ export const getExerciseMonthSummary = async (
     }
   }
 
-  return { count, volume, set_count };
+  return { count, volume: roundVolume(volume), set_count };
 };
 
 export const getPreviousWorkoutSets = async (exerciseId: number) => {
@@ -925,7 +925,10 @@ export const getWorkoutsWithStats = async (): Promise<WorkoutWithStats[]> => {
     FROM workouts w 
     ORDER BY start_time DESC
   `);
-  return rows;
+  return rows.map(row => ({
+    ...row,
+    volume: row.volume != null ? roundVolume(row.volume) : row.volume,
+  }));
 };
 
 export interface LastWorkoutSummary {

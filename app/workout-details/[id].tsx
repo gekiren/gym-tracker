@@ -12,6 +12,7 @@ import * as Clipboard from 'expo-clipboard';
 import { formatWorkoutToMarkdown } from '../../src/utils/markdownExport';
 import WorkoutShareModal from '../../components/WorkoutShareModal';
 import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
+import { formatVolume } from '../../src/utils/workoutStats';
 
 export default function WorkoutDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -162,7 +163,7 @@ export default function WorkoutDetailsScreen() {
                 <View style={styles.exerciseVolumeBadge}>
                   <Text style={[styles.exerciseVolumeLabel, { color: colors.text }]}>{t('ui.history.volume_label')}: </Text>
                   <Text style={[styles.exerciseVolumeValue, { color: colors.text }]}>
-                    {completedSets.reduce((sum: number, s: any) => sum + (s.weight || 0) * (s.reps || 0), 0)} {settings.weightUnit}
+                    {formatVolume(completedSets.reduce((sum: number, s: any) => sum + (s.weight || 0) * (s.reps || 0), 0))} {settings.weightUnit}
                   </Text>
                 </View>
               </View>

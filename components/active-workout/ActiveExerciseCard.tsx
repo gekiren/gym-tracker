@@ -10,7 +10,7 @@ import { translateExercise } from '../../src/i18n';
 import { SetInputRow } from './SetInputRow';
 import { StanceModalTarget } from '../../src/hooks/useActiveWorkout';
 import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
-import { calculateEffective1RM } from '../../src/utils/workoutStats';
+import { calculateEffective1RM, formatVolume, roundVolume } from '../../src/utils/workoutStats';
 
 interface ActiveExerciseCardProps {
   ex: any;
@@ -87,12 +87,14 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
   const warmupEnabled = !!settings.warmupEnabled;
   const showVolume = ex.muscle_group !== '有酸素' && !!settings.displayFields?.showVolume;
   const totalVolume = showVolume
-    ? ex.sets.reduce((sum: number, s: any) => {
-        if (!s.is_completed) return sum;
-        if (warmupEnabled && s.is_warmup) return sum;
-        const bw = ex.equipment === '自重' && settings.bodyWeight ? settings.bodyWeight : 0;
-        return sum + ((s.weight || 0) + bw) * (s.reps || 0);
-      }, 0)
+    ? roundVolume(
+        ex.sets.reduce((sum: number, s: any) => {
+          if (!s.is_completed) return sum;
+          if (warmupEnabled && s.is_warmup) return sum;
+          const bw = ex.equipment === '自重' && settings.bodyWeight ? settings.bodyWeight : 0;
+          return sum + ((s.weight || 0) + bw) * (s.reps || 0);
+        }, 0)
+      )
     : 0;
 
   const showEffective1RM = !!settings.effective1RmEnabled && !isAerobicOrTreadmill;
@@ -301,13 +303,16 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
               <Text
                 style={[styles.exerciseVolumeLabel, { color: colors.textMuted }]}
                 numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
               >
-                {t('ui.history.volume_label')}:{' '}
-                <Text style={[styles.exerciseVolumeValue, { color: colors.text }]}>
-                  {totalVolume} {settings.weightUnit}
-                </Text>
+                {t('ui.history.volume_label')}
+              </Text>
+              <Text
+                style={[styles.exerciseVolumeValue, { color: colors.text }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {formatVolume(totalVolume)} {settings.weightUnit}
               </Text>
             </View>
           )}
@@ -379,19 +384,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   exerciseVolumeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
     maxWidth: '100%',
+    gap: 2,
     paddingRight: 2,
   },
   exerciseVolumeLabel: {
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'right',
   },
   exerciseVolumeValue: {
     fontSize: 12,
     fontWeight: 'bold',
+    textAlign: 'right',
   },
   headerIcons: {
     flexDirection: 'row',
@@ -428,7 +434,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     alignItems: 'center',
   },
   addSetBtnText: {

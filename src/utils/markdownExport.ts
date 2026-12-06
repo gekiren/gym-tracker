@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import i18n, { translateExercise, translateStance } from '../i18n';
+import { roundVolume } from './workoutStats';
 
 type SetData = {
   set_number: number;
@@ -79,7 +80,7 @@ export const formatExerciseHistoryToMarkdown = (exerciseName: string, history: {
   md += `|---|---|---|\n`;
   history.forEach((h) => {
     const d = format(new Date(h.date), 'yyyy-MM-dd');
-    md += `| ${d} | ${h.maxWeight} ${i18n.t('ui.common.weight_unit')} | ${h.totalVolume} ${i18n.t('ui.common.weight_unit')} |\n`;
+    md += `| ${d} | ${h.maxWeight} ${i18n.t('ui.common.weight_unit')} | ${roundVolume(h.totalVolume)} ${i18n.t('ui.common.weight_unit')} |\n`;
   });
   return md;
 };

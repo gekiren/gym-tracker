@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { calculateShareStats } from '../../src/services/shareService';
+import { formatVolume } from '../../src/utils/workoutStats';
 import { translateExercise } from '../../src/i18n';
 import { useAppTheme } from '../../src/theme';
 
@@ -43,7 +44,7 @@ export function ShareCardView({ workout, settings, pattern }: ShareCardViewProps
     day: 'numeric',
   });
   
-  const formattedVolume = stats.totalVolume.toLocaleString();
+  const formattedVolume = formatVolume(stats.totalVolume);
 
   const getExerciseSummary = () => {
     return workout.exercises.map((ex: any) => {

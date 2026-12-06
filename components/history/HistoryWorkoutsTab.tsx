@@ -6,6 +6,7 @@ import { format, startOfWeek, startOfMonth, endOfMonth, endOfWeek, eachDayOfInte
 import { useAppTheme } from '../../src/theme';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { HistoryChart, ChartMetric } from './HistoryChart';
+import { formatVolume, roundVolume } from '../../src/utils/workoutStats';
 
 interface HistoryWorkoutsTabProps {
   workouts: any[];
@@ -77,7 +78,7 @@ export const HistoryWorkoutsTab: React.FC<HistoryWorkoutsTabProps> = ({
       }
     });
 
-    return { count, volume, calories };
+    return { count, volume: roundVolume(volume), calories };
   }, [currentMonth, workouts]);
 
   const workoutsMap = useMemo(() => {
@@ -209,7 +210,7 @@ export const HistoryWorkoutsTab: React.FC<HistoryWorkoutsTabProps> = ({
                 <View style={styles.summaryStatBlock}>
                   <Text style={styles.summaryStatLabel}>{isJa ? '総ボリューム' : 'Total Volume'}</Text>
                   <Text style={styles.summaryStatValue}>
-                    {volume > 0 ? `${volume.toLocaleString()} ${settings.weightUnit}` : '-'}
+                    {volume > 0 ? `${formatVolume(volume)} ${settings.weightUnit}` : '-'}
                   </Text>
                 </View>
                 <View style={styles.summaryStatBlock}>
@@ -292,7 +293,7 @@ export const HistoryWorkoutsTab: React.FC<HistoryWorkoutsTabProps> = ({
                 </View>
                 <View style={styles.statBlock}>
                   <Text style={styles.statLabel}>{t('ui.history.volume_label')}</Text>
-                  <Text style={styles.statValue}>{w.volume ? `${w.volume} ${settings.weightUnit}` : '-'}</Text>
+                  <Text style={styles.statValue}>{w.volume ? `${formatVolume(w.volume)} ${settings.weightUnit}` : '-'}</Text>
                 </View>
                 <View style={styles.statBlock}>
                   <Text style={styles.statLabel}>{t('ui.common.calories') || 'Calories'}</Text>
