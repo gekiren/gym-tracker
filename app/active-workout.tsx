@@ -18,7 +18,6 @@ import { calculateRM } from '../src/utils/workoutStats';
 import { useActiveWorkout } from '../src/hooks/useActiveWorkout';
 import { ActiveWorkoutHeaderLeft, ActiveWorkoutHeaderRight } from '../components/active-workout/ActiveWorkoutHeader';
 import { ActiveExerciseCard } from '../components/active-workout/ActiveExerciseCard';
-import { HeartRateHeaderBadge } from '../components/active-workout/HeartRateHeaderBadge';
 import { HeartRateDeviceModal } from '../components/active-workout/HeartRateDeviceModal';
 import { useHeartRateStore } from '../src/store/heartRateStore';
 
@@ -75,6 +74,7 @@ export default function ActiveWorkoutScreen() {
     handleSelectStance,
     handleAddCustomStance,
     handleRemoveCustomStance,
+    handleOpenPlateCalcForExercise,
     handleApplyPlateCalc,
   } = useActiveWorkout();
 
@@ -113,19 +113,22 @@ export default function ActiveWorkoutScreen() {
       <Stack.Screen
         options={{
           title: '',
-          headerTitleAlign: 'left',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitle: () => <HeartRateHeaderBadge onPress={() => setHrModalVisible(true)} />,
-          headerLeft: () => <ActiveWorkoutHeaderLeft t={t} onBack={handleBack} />,
-          headerRight: () => (
-            <ActiveWorkoutHeaderRight
+          headerLeft: () => (
+            <ActiveWorkoutHeaderLeft
               isWorkoutStarted={isWorkoutStarted}
               startTime={startTime}
+              t={t}
+              onBack={handleBack}
+              onOpenHeartRate={() => setHrModalVisible(true)}
+            />
+          ),
+          headerRight: () => (
+            <ActiveWorkoutHeaderRight
               restTimerActive={restTimerActive}
               isSaving={isSaving}
               t={t}
-              onOpenPlateCalc={() => setPlateCalcVisible(true)}
               onManualTimer={handleManualTimer}
               onFinish={handleFinish}
             />
@@ -199,6 +202,7 @@ export default function ActiveWorkoutScreen() {
               onToggleSetWarmup={toggleSetWarmup}
               onRemoveSet={removeSet}
               onSetActiveSetForCalc={setActiveSetForCalc}
+              onOpenPlateCalc={handleOpenPlateCalcForExercise}
               calculateRM={calculateRM}
             />
           ))}

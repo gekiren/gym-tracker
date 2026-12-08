@@ -8,7 +8,7 @@ import { saveWorkout, saveSetting, prefetchWorkoutCompletionData } from '../db/d
 import { translateExercise } from '../i18n';
 import { computeCalories, computeAchievements, computeStreaks, computeWeeklyWorkoutCount } from '../utils/workoutStats';
 import { writeWorkoutToHealthConnect } from '../services/health/healthWriter';
-import { isTreadmillExercise } from '../utils/exerciseUtils';
+import { isTreadmillExercise, resolvePlateCalcTargetSet, type PlateCalcExerciseCandidate } from '../utils/exerciseUtils';
 import { useHeartRateStore } from '../store/heartRateStore';
 
 export interface StanceModalTarget {
@@ -356,6 +356,15 @@ export function useActiveWorkout() {
     [settings.customStances]
   );
 
+  const handleOpenPlateCalcForExercise = useCallback(
+    (exercise: PlateCalcExerciseCandidate) => {
+      const target = resolvePlateCalcTargetSet(exercise, activeSetForCalc);
+      setActiveSetForCalc(target);
+      setPlateCalcVisible(true);
+    },
+    [activeSetForCalc]
+  );
+
   const handleApplyPlateCalc = useCallback(
     (totalPlateWeight: number) => {
       if (activeSetForCalc) {
@@ -422,6 +431,7 @@ export function useActiveWorkout() {
     handleSelectStance,
     handleAddCustomStance,
     handleRemoveCustomStance,
+    handleOpenPlateCalcForExercise,
     handleApplyPlateCalc,
   };
 }

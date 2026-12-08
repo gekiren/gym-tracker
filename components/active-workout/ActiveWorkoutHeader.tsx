@@ -4,25 +4,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAppTheme } from '../../src/theme';
 import { ElapsedTimerHeader } from './ElapsedTimerHeader';
+import { HeartRateHeaderBadge } from './HeartRateHeaderBadge';
 
 interface ActiveWorkoutHeaderRightProps {
-  isWorkoutStarted: boolean;
-  startTime: string | null;
   restTimerActive: boolean;
   isSaving: boolean;
   t: (key: string) => string;
-  onOpenPlateCalc: () => void;
   onManualTimer: () => void;
   onFinish: () => void;
 }
 
 export const ActiveWorkoutHeaderRight: React.FC<ActiveWorkoutHeaderRightProps> = React.memo(({
-  isWorkoutStarted,
-  startTime,
   restTimerActive,
   isSaving,
   t,
-  onOpenPlateCalc,
   onManualTimer,
   onFinish,
 }) => {
@@ -30,9 +25,6 @@ export const ActiveWorkoutHeaderRight: React.FC<ActiveWorkoutHeaderRightProps> =
 
   return (
     <View style={styles.container}>
-      {isWorkoutStarted && (
-        <ElapsedTimerHeader startTime={startTime} style={[styles.headerTimeText, { color: colors.text }]} />
-      )}
       <TouchableOpacity
         onPress={() => router.push('/rm-calculator')}
         style={styles.calcBtn}
@@ -40,14 +32,6 @@ export const ActiveWorkoutHeaderRight: React.FC<ActiveWorkoutHeaderRightProps> =
         accessibilityLabel={t('ui.accessibility.rm_calculator')}
       >
         <Ionicons name="calculator-outline" size={24} color={colors.primary} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={onOpenPlateCalc}
-        style={styles.iconBtn}
-        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-        accessibilityLabel={t('ui.accessibility.plate_calculator')}
-      >
-        <Ionicons name="barbell-outline" size={24} color={colors.primary} />
       </TouchableOpacity>
       {!restTimerActive && (
         <TouchableOpacity
@@ -72,21 +56,36 @@ export const ActiveWorkoutHeaderRight: React.FC<ActiveWorkoutHeaderRightProps> =
 });
 
 interface ActiveWorkoutHeaderLeftProps {
+  isWorkoutStarted: boolean;
+  startTime: string | null;
   t: (key: string) => string;
   onBack: () => void;
+  onOpenHeartRate: () => void;
 }
 
-export const ActiveWorkoutHeaderLeft: React.FC<ActiveWorkoutHeaderLeftProps> = React.memo(({ t, onBack }) => {
+export const ActiveWorkoutHeaderLeft: React.FC<ActiveWorkoutHeaderLeftProps> = React.memo(({
+  isWorkoutStarted,
+  startTime,
+  t,
+  onBack,
+  onOpenHeartRate,
+}) => {
   const { colors } = useAppTheme();
 
   return (
-    <TouchableOpacity
-      onPress={onBack}
-      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-      style={[styles.backBtn, { backgroundColor: colors.primary }]}
-    >
-      <Text style={styles.backBtnText}>{t('ui.common.back')}</Text>
-    </TouchableOpacity>
+    <View style={styles.leftContainer}>
+      <TouchableOpacity
+        onPress={onBack}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        style={[styles.backBtn, { backgroundColor: colors.primary }]}
+      >
+        <Text style={styles.backBtnText}>{t('ui.common.back')}</Text>
+      </TouchableOpacity>
+      <HeartRateHeaderBadge onPress={onOpenHeartRate} />
+      {isWorkoutStarted && (
+        <ElapsedTimerHeader startTime={startTime} style={[styles.headerTimeText, { color: colors.text }]} />
+      )}
+    </View>
   );
 });
 
@@ -94,6 +93,12 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  leftContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    gap: 8,
   },
   headerTimeText: {
     fontSize: 15,
@@ -130,7 +135,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   backBtn: {
-    marginLeft: 8,
     minHeight: 36,
     justifyContent: 'center',
     paddingHorizontal: 12,

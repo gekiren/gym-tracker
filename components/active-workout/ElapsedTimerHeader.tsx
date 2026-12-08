@@ -26,5 +26,9 @@ export function ElapsedTimerHeader({ startTime, style }: ElapsedTimerHeaderProps
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  return <Text style={style}>{formatTime(elapsed)}</Text>;
+  return (
+    <Text style={[{ fontVariant: ['tabular-nums'] }, style]} numberOfLines={1}>
+      {formatTime(elapsed)}
+    </Text>
+  );
 }
