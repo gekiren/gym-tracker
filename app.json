@@ -5,7 +5,7 @@
       "ja": "./locales/ja.json"
     },
     "slug": "gym-tracker",
-    "version": "2.3.78",
+    "version": "2.3.82",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "gymtracker",
@@ -31,7 +31,7 @@
     },
     "android": {
       "package": "com.gekirennomad.trenote",
-      "versionCode": 51,
+      "versionCode": 52,
       "permissions": [
         "com.android.vending.BILLING",
         "android.permission.SCHEDULE_EXACT_ALARM",

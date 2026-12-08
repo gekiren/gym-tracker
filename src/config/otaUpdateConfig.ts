@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.81',
+  version: '2.3.82',
   title: {
-    ja: '🛠️ ワークアウト画面のヘッダー・バーベル計算機改善',
-    en: '🛠️ Active Workout Header & Plate Calculator Improvements',
+    ja: '🎵 音楽プレイヤー連携・ワンボタン再生を追加',
+    en: '🎵 Music Player Sync & One-Tap Playback',
   },
   notes: {
     ja: [
-      '休憩中に心拍数バッジの横幅が広がらないようサイズを固定し、「戻る・心拍数・経過時間」の間の余白を調整しました。',
-      'バーベル計算機アイコンをバーベル種目カード内のメモアイコン左側に移動し、該当種目のセットへスムーズに反映できるようにしました。',
+      'ワークアウト画面から音楽プレイヤーを画面遷移なしでワンボタン再生・操作できるようになりました。',
+      'プレイリスト選択・シャッフル切替・クラウド同期に対応した専用モーダルを追加しました（連携機能の利用には最新Androidビルドが必要です）。',
     ],
     en: [
-      'Fixed the heart rate badge width during rest timers and added proper spacing between Back, Heart Rate, and Elapsed Time.',
-      'Moved the plate calculator icon next to the note icon on barbell exercise cards for quicker access per exercise.',
+      'Added one-tap music playback and remote controls directly on the active workout screen without switching apps.',
+      'Added a playlist selector modal with shuffle toggle and cloud playlist sync (requires the latest Android native build).',
     ],
   },
 };
