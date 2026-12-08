@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.80',
+  version: '2.3.81',
   title: {
-    ja: '🛠️ ボリューム表示の修正',
-    en: '🛠️ Volume Display Fix',
+    ja: '🛠️ ワークアウト画面のヘッダー・バーベル計算機改善',
+    en: '🛠️ Active Workout Header & Plate Calculator Improvements',
   },
   notes: {
     ja: [
-      '小数点を含む重量で記録した際に、ボリューム表示が長い小数（例: 3073.2000000000003）になって文字が小さく崩れる不具合を修正しました。',
-      'ワークアウト記録画面のボリューム表示を見やすい2行レイアウトに調整しました。',
+      '休憩中に心拍数バッジの横幅が広がらないようサイズを固定し、「戻る・心拍数・経過時間」の間の余白を調整しました。',
+      'バーベル計算機アイコンをバーベル種目カード内のメモアイコン左側に移動し、該当種目のセットへスムーズに反映できるようにしました。',
     ],
     en: [
-      'Fixed an issue where decimal weights caused floating-point artifacts (e.g., 3073.2000000000003) and shrunk volume text.',
-      'Improved the volume display layout on active workout cards for better readability.',
+      'Fixed the heart rate badge width during rest timers and added proper spacing between Back, Heart Rate, and Elapsed Time.',
+      'Moved the plate calculator icon next to the note icon on barbell exercise cards for quicker access per exercise.',
     ],
   },
 };
