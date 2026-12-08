@@ -1,0 +1,21 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+  compileSdkVersion project.ext.has('compileSdkVersion') ? project.ext.get('compileSdkVersion') : 35
+
+  namespace "expo.modules.musicplayerbridge"
+  defaultConfig {
+    minSdkVersion project.ext.has('minSdkVersion') ? project.ext.get('minSdkVersion') : 26
+    targetSdkVersion project.ext.has('targetSdkVersion') ? project.ext.get('targetSdkVersion') : 35
+    versionCode 1
+    versionName "1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+}

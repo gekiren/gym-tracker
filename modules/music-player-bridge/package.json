@@ -1,0 +1,7 @@
+{
+  "name": "music-player-bridge",
+  "version": "1.0.0",
+  "description": "Android native bridge for controlling TreNote companion music player without foreground switching",
+  "main": "index.ts",
+  "types": "index.ts"
+}

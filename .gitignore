@@ -42,6 +42,8 @@ app-example
 # generated native folders
 /ios
 /android
+modules/*/android/build/
+modules/*/android/.gradle/
 
 # releases and binary build artifacts
 releases/

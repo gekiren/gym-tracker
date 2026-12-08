@@ -94,6 +94,7 @@
       ],
       "react-native-health-connect",
       "./withAndroidBleHeartRate",
+      "./withAndroidMusicSync",
       "./withAndroidAssets",
       "./withAndroidWidget",
       "expo-router",
