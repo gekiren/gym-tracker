@@ -370,7 +370,9 @@
       "copy_routine_btn": "Copy from Routine",
       "copy_workout_btn": "Copy from Past Workout",
       "modal_select_routine": "Select Routine to Copy",
-      "modal_select_workout": "Select Workout to Copy"
+      "modal_select_workout": "Select Workout to Copy",
+      "move_up": "Move up",
+      "move_down": "Move down"
     },
     "exercise_library": {
       "title": "Exercise Library",

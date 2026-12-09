@@ -534,7 +534,7 @@ export const loadFullWorkoutData = async (
   if (!workoutRow) return null;
 
   const exercisesRows = await db.getAllAsync<WorkoutExerciseRow>(
-    'SELECT we.id as workout_exercise_id, e.id as exercise_id, e.name as exercise_name, we.notes FROM workout_exercises we JOIN exercises e ON we.exercise_id = e.id WHERE we.workout_id = ? ORDER BY we.sort_order',
+    'SELECT we.id as workout_exercise_id, e.id as exercise_id, e.name as exercise_name, e.weight_step, we.notes FROM workout_exercises we JOIN exercises e ON we.exercise_id = e.id WHERE we.workout_id = ? ORDER BY we.sort_order',
     [workoutId]
   );
   
@@ -581,6 +581,7 @@ export const loadFullWorkoutData = async (
         workout_exercise_id: ex.workout_exercise_id,
         exercise_id: ex.exercise_id,
         exercise_name: ex.exercise_name,
+        weight_step: ex.weight_step,
         notes: ex.notes,
         sets: sets
       };

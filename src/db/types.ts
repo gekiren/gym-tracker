@@ -83,6 +83,7 @@ export interface WorkoutExerciseRow {
   workout_exercise_id: number;
   exercise_id: number;
   exercise_name: string;
+  weight_step?: number;
   notes: string | null;
 }
 
@@ -171,6 +172,7 @@ export interface FullWorkoutExercise {
   workout_exercise_id: number;
   exercise_id: number;
   exercise_name: string;
+  weight_step?: number;
   notes: string | null;
   sets: FullWorkoutExerciseSet[];
 }

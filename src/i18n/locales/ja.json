@@ -367,7 +367,9 @@
       "copy_routine_btn": "既存のルーティンからコピー",
       "copy_workout_btn": "過去のワークアウトからコピー",
       "modal_select_routine": "コピー元のルーティンを選択",
-      "modal_select_workout": "コピー元のワークアウトを選択"
+      "modal_select_workout": "コピー元のワークアウトを選択",
+      "move_up": "上に移動",
+      "move_down": "下に移動"
     },
     "exercise_library": {
       "title": "種目辞典",
