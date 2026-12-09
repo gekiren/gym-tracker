@@ -460,7 +460,7 @@
       "display_1rm": "Estimated 1RM",
       "display_1rm_desc": "Show an estimated 1-rep max inline with each set based on weight and reps.",
       "display_1rm_percent": "1RM Percentage (%)",
-      "display_1rm_percent_desc": "Show what percentage of your stance-specific max 1RM the entered weight represents.",
+      "display_1rm_percent_desc": "Show what percentage of your stance-specific max 1RM the entered weight represents inline with each set.",
       "display_volume": "Total Set Volume",
       "display_volume_desc": "Show total completed volume (weight × reps) per exercise.",
       "display_stance": "Stance / Variation",

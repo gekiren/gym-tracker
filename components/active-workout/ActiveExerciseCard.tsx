@@ -244,7 +244,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
                 {ex.name === 'プランク' ? t('ui.active_workout.header_timer') : t('ui.active_workout.header_rpe')}
               </Text>
             )}
-            {(settings.displayFields?.showStance !== false || settings.displayFields?.show1RM !== false) && (
+            {(settings.displayFields?.showStance !== false || settings.displayFields?.show1RM !== false || settings.displayFields?.show1RMPercent !== false) && (
               <Text
                 style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'left', paddingLeft: 6, fontSize: 12 }]}
                 numberOfLines={1}

@@ -457,7 +457,7 @@
       "display_1rm": "1RM推定値",
       "display_1rm_desc": "入力した重量・回数から推定最大重量(1RM)をセット行に表示します。",
       "display_1rm_percent": "1RM比（%）表示",
-      "display_1rm_percent_desc": "入力した重量が過去最大1RM（スタンス別）の何%かを重量欄の下に表示します。",
+      "display_1rm_percent_desc": "入力した重量が過去最大1RM（スタンス別）の何%かをセット行に表示します。",
       "display_volume": "セット合計ボリューム",
       "display_volume_desc": "種目ごとの完了セットの総ボリューム(重量×回数)を表示します。",
       "display_stance": "スタンス・バリエーション",
