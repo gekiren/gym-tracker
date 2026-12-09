@@ -11,17 +11,17 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.84',
+  version: '2.3.85',
   title: {
-    ja: '📝 ルーティン編集の利便性向上',
-    en: '📝 Routine Editor Enhancement',
+    ja: '🐛 ダッシュボード表示の調整',
+    en: '🐛 Dashboard Display Refinement',
   },
   notes: {
     ja: [
-      'マイルーティンの編集・作成中に種目名をタップして、その種目の過去履歴や自己ベスト画面へ直接アクセスできるようになりました。',
+      'ダッシュボードの筋トレブロックに表示されていたデバッグ用スイッチを非表示にしました。',
     ],
     en: [
-      'You can now tap an exercise name while editing or creating a routine to open its exercise history and personal records screen.',
+      'Hidden the debug switch that was displayed in the Workout block on the dashboard.',
     ],
   },
 };
