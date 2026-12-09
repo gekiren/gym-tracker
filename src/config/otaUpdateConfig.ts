@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.82',
+  version: '2.3.83',
   title: {
-    ja: '🎵 音楽プレイヤー連携・ワンボタン再生を追加',
-    en: '🎵 Music Player Sync & One-Tap Playback',
+    ja: '🎵 音楽連携強化 v2（再生中表示・マーキー・直接遷移）',
+    en: '🎵 Music Sync v2 (Now Playing, Marquee & Deep Links)',
   },
   notes: {
     ja: [
-      'ワークアウト画面から音楽プレイヤーを画面遷移なしでワンボタン再生・操作できるようになりました。',
-      'プレイリスト選択・シャッフル切替・クラウド同期に対応した専用モーダルを追加しました（連携機能の利用には最新Androidビルドが必要です）。',
+      'ワークアウト画面上部の音楽ボタンに再生中の曲名（横スクロール表示）と再生／一時停止トグルを追加しました。',
+      'モーダル内で再生中の曲・アーティスト確認や、音楽アプリのプレイリスト画面への直接ジャンプができるようになりました。',
     ],
     en: [
-      'Added one-tap music playback and remote controls directly on the active workout screen without switching apps.',
-      'Added a playlist selector modal with shuffle toggle and cloud playlist sync (requires the latest Android native build).',
+      'Added a live Now Playing marquee title and quick play/pause toggle to the active workout music button.',
+      'Added Now Playing track details and direct Deep Link buttons to jump straight to playlists in the Music Player app.',
     ],
   },
 };
