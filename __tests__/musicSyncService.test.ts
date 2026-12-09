@@ -12,7 +12,10 @@ import {
 } from '../src/services/musicSyncService';
 import { getSettings, saveSetting } from '../src/db/database';
 import { getValidGoogleIdTokenSilently } from '../src/services/accountSyncService';
-import { sendMusicRemoteCommand } from '../modules/music-player-bridge';
+import {
+  getMusicPlaybackState,
+  sendMusicRemoteCommand,
+} from '../modules/music-player-bridge';
 import { useMusicSyncStore } from '../src/store/musicSyncStore';
 
 jest.mock('../src/db/database', () => ({
@@ -26,6 +29,14 @@ jest.mock('../src/services/accountSyncService', () => ({
 
 jest.mock('../modules/music-player-bridge', () => ({
   sendMusicRemoteCommand: jest.fn().mockResolvedValue({ success: true, mode: 'warm' }),
+  getMusicPlaybackState: jest.fn().mockResolvedValue({
+    hasTrack: false,
+    title: '',
+    artist: '',
+    isPlaying: false,
+    timestamp: 0,
+  }),
+  addMusicPlaybackStateListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
   isMusicBridgeAvailable: jest.fn().mockReturnValue(true),
   isMusicPlayerInstalled: jest.fn().mockReturnValue(true),
 }));
@@ -35,12 +46,20 @@ describe('musicSyncService & useMusicSyncStore', () => {
   const mockSaveSetting = saveSetting as jest.Mock;
   const mockGetToken = getValidGoogleIdTokenSilently as jest.Mock;
   const mockSendCommand = sendMusicRemoteCommand as jest.Mock;
+  const mockGetPlaybackState = getMusicPlaybackState as jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetSettings.mockResolvedValue({});
     mockGetToken.mockResolvedValue(null);
     mockSendCommand.mockResolvedValue({ success: true, mode: 'warm' });
+    mockGetPlaybackState.mockResolvedValue({
+      hasTrack: false,
+      title: '',
+      artist: '',
+      isPlaying: false,
+      timestamp: 0,
+    });
     useMusicSyncStore.setState({
       playlists: DEFAULT_BUILTIN_PLAYLISTS,
       selectedPlaylistId: 'favorites',
@@ -53,6 +72,7 @@ describe('musicSyncService & useMusicSyncStore', () => {
       lastSyncReason: null,
       isHydrated: false,
       lastSyncedEpochMs: 0,
+      nowPlaying: null,
     });
   });
 
@@ -173,5 +193,88 @@ describe('musicSyncService & useMusicSyncStore', () => {
 
     await useMusicSyncStore.getState().sendControlCommand('next');
     expect(mockSendCommand).toHaveBeenCalledWith({ command: 'next' });
+  });
+
+  test('handleQuickButtonPress sends play_playlist when no active track is playing', async () => {
+    await useMusicSyncStore.getState().handleQuickButtonPress();
+
+    expect(mockSendCommand).toHaveBeenCalledWith({
+      command: 'play_playlist',
+      playlistId: 'favorites',
+      shuffle: false,
+    });
+  });
+
+  test('handleQuickButtonPress sends toggle and optimistically flips isPlaying when track is active', async () => {
+    useMusicSyncStore.getState().setNowPlaying({
+      hasTrack: true,
+      title: 'Workout Anthem',
+      artist: 'Artist A',
+      isPlaying: true,
+      timestamp: 1000,
+    });
+
+    await useMusicSyncStore.getState().handleQuickButtonPress();
+
+    expect(mockSendCommand).toHaveBeenCalledWith({ command: 'toggle' });
+    expect(useMusicSyncStore.getState().nowPlaying?.isPlaying).toBe(false);
+  });
+
+  test('handleQuickButtonPress does not double-flip if broadcast already updated nowPlaying', async () => {
+    useMusicSyncStore.getState().setNowPlaying({
+      hasTrack: true,
+      title: 'Workout Anthem',
+      artist: 'Artist A',
+      isPlaying: true,
+      timestamp: 1000,
+    });
+
+    mockSendCommand.mockImplementationOnce(async () => {
+      useMusicSyncStore.getState().setNowPlaying({
+        hasTrack: true,
+        title: 'Workout Anthem',
+        artist: 'Artist A',
+        isPlaying: false,
+        timestamp: 1200,
+      });
+      return { success: true, mode: 'warm' };
+    });
+
+    await useMusicSyncStore.getState().handleQuickButtonPress();
+
+    expect(useMusicSyncStore.getState().nowPlaying?.isPlaying).toBe(false);
+    expect(useMusicSyncStore.getState().nowPlaying?.timestamp).toBe(1200);
+  });
+
+  test('setNowPlaying ignores stale timestamps and refreshPlaybackState updates state', async () => {
+    useMusicSyncStore.getState().setNowPlaying({
+      hasTrack: true,
+      title: 'Current Song',
+      artist: 'Artist B',
+      isPlaying: true,
+      timestamp: 2000,
+    });
+
+    useMusicSyncStore.getState().setNowPlaying({
+      hasTrack: true,
+      title: 'Old Song',
+      artist: 'Artist A',
+      isPlaying: false,
+      timestamp: 1500,
+    });
+
+    expect(useMusicSyncStore.getState().nowPlaying?.title).toBe('Current Song');
+
+    mockGetPlaybackState.mockResolvedValueOnce({
+      hasTrack: true,
+      title: 'Refreshed Song',
+      artist: 'Artist C',
+      isPlaying: false,
+      timestamp: 3000,
+    });
+
+    await useMusicSyncStore.getState().refreshPlaybackState();
+    expect(useMusicSyncStore.getState().nowPlaying?.title).toBe('Refreshed Song');
+    expect(useMusicSyncStore.getState().nowPlaying?.isPlaying).toBe(false);
   });
 });

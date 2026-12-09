@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import {
+  MusicPlaybackState,
   MusicRemoteCommand,
   MusicRemoteCommandResult,
+  getMusicPlaybackState,
   sendMusicRemoteCommand,
 } from '../../modules/music-player-bridge';
 import {
@@ -28,6 +30,7 @@ export interface MusicSyncState {
   lastSyncReason: MusicSyncFailureReason | null;
   isHydrated: boolean;
   lastSyncedEpochMs: number;
+  nowPlaying: MusicPlaybackState | null;
 
   loadCachedState: () => Promise<void>;
   syncPlaylists: (force?: boolean) => Promise<void>;
@@ -38,6 +41,9 @@ export interface MusicSyncState {
   sendControlCommand: (
     command: Exclude<MusicRemoteCommand, 'play_playlist'>
   ) => Promise<MusicRemoteCommandResult>;
+  setNowPlaying: (state: MusicPlaybackState | null) => void;
+  refreshPlaybackState: () => Promise<void>;
+  handleQuickButtonPress: () => Promise<MusicRemoteCommandResult>;
 }
 
 export const useMusicSyncStore = create<MusicSyncState>((set, get) => ({
@@ -52,6 +58,7 @@ export const useMusicSyncStore = create<MusicSyncState>((set, get) => ({
   lastSyncReason: null,
   isHydrated: false,
   lastSyncedEpochMs: 0,
+  nowPlaying: null,
 
   loadCachedState: async () => {
     try {
@@ -157,5 +164,52 @@ export const useMusicSyncStore = create<MusicSyncState>((set, get) => ({
     } finally {
       set({ isSendingCommand: false });
     }
+  },
+
+  setNowPlaying: (next) => {
+    if (!next) {
+      set({ nowPlaying: null });
+      return;
+    }
+    const current = get().nowPlaying;
+    if (
+      current &&
+      current.timestamp > 0 &&
+      next.timestamp > 0 &&
+      next.timestamp < current.timestamp
+    ) {
+      return;
+    }
+    set({ nowPlaying: next });
+  },
+
+  refreshPlaybackState: async () => {
+    try {
+      const state = await getMusicPlaybackState();
+      get().setNowPlaying(state);
+    } catch {
+      // 照会失敗時は既存状態を維持する
+    }
+  },
+
+  handleQuickButtonPress: async () => {
+    const current = get().nowPlaying;
+    if (current?.hasTrack && current.title) {
+      const prevTimestamp = current.timestamp;
+      const result = await get().sendControlCommand('toggle');
+      if (result.success) {
+        const latest = get().nowPlaying;
+        if (latest?.hasTrack && latest.title && latest.timestamp === prevTimestamp) {
+          set({
+            nowPlaying: {
+              ...latest,
+              isPlaying: !latest.isPlaying,
+            },
+          });
+        }
+      }
+      return result;
+    }
+    return get().playSelectedPlaylist();
   },
 }));

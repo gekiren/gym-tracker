@@ -863,7 +863,15 @@
       "alert_unavailable_title": "Native Update Required",
       "alert_unavailable_body": "Please install a newer Android build containing the Music Player bridge module.",
       "alert_error_title": "Playback Command Error",
-      "alert_error_body": "Failed to send command to the Music Player."
+      "alert_error_body": "Failed to send command to the Music Player.",
+      "quick_toggle_a11y": "Toggle play / pause",
+      "now_playing_label": "Now Playing",
+      "paused_label": "Paused",
+      "no_track_playing": "Stopped / No track playing",
+      "open_music_app": "Open Music App",
+      "open_playlist_in_app_a11y": "Open \"{{name}}\" in Music App",
+      "alert_deeplink_error_title": "Could Not Open Music App",
+      "alert_deeplink_error_body": "Please verify that the compatible Music Player app is installed."
     }
   },
   "exercises": {

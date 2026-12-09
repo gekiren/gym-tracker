@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from 'react-native';
+import { AppState, View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from 'react-native';
 import { ScrollView, TouchableOpacity as GHTouchableOpacity } from 'react-native-gesture-handler';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,7 @@ import { MusicQuickControl } from '../components/active-workout/MusicQuickContro
 import { MusicPlaylistModal } from '../components/active-workout/MusicPlaylistModal';
 import { useHeartRateStore } from '../src/store/heartRateStore';
 import { useMusicSyncStore } from '../src/store/musicSyncStore';
+import { addMusicPlaybackStateListener } from '../modules/music-player-bridge';
 
 function KeepAwakeController() {
   useKeepAwake();
@@ -91,6 +92,22 @@ export default function ActiveWorkoutScreen() {
   useEffect(() => {
     useHeartRateStore.getState().loadSavedDevice();
     useMusicSyncStore.getState().loadCachedState();
+    useMusicSyncStore.getState().refreshPlaybackState();
+
+    const playbackSub = addMusicPlaybackStateListener((playbackState) => {
+      useMusicSyncStore.getState().setNowPlaying(playbackState);
+    });
+
+    const appStateSub = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') {
+        useMusicSyncStore.getState().refreshPlaybackState();
+      }
+    });
+
+    return () => {
+      playbackSub.remove();
+      appStateSub.remove();
+    };
   }, []);
 
   useEffect(() => {
