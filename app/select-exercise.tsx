@@ -23,6 +23,7 @@ type Exercise = {
   is_unilateral?: number;
   default_variation?: string | null;
   default_stance?: string | null;
+  weight_step?: number;
   rest_seconds?: number | null;
   warmup_threshold_percent?: number | null;
 };
@@ -120,6 +121,8 @@ export default function SelectExerciseScreen() {
         name: ex.name,
         is_unilateral: ex.is_unilateral,
         equipment: ex.equipment,
+        muscle_group: ex.muscle_group,
+        weight_step: ex.weight_step,
         default_stance: ex.default_stance,
         default_variation: ex.default_variation,
       });

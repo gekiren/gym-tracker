@@ -11,17 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.84',
+  version: '2.3.86',
   title: {
-    ja: '📝 ルーティン編集の利便性向上',
-    en: '📝 Routine Editor Enhancement',
+    ja: '🏋️ ルーティン編集画面の操作性向上',
+    en: '🏋️ Routine Editor Improvements',
   },
   notes: {
     ja: [
-      'マイルーティンの編集・作成中に種目名をタップして、その種目の過去履歴や自己ベスト画面へ直接アクセスできるようになりました。',
+      'ルーティン編集画面で登録済み種目の順番を上下ボタンで変更できるようになりました。',
+      'ルーティン編集画面でもワークアウト中と同様に、重量・回数・RPE・トレッドミル数値を左右スワイプで変更できるようになりました。',
     ],
     en: [
-      'You can now tap an exercise name while editing or creating a routine to open its exercise history and personal records screen.',
+      'Added up/down buttons in the routine editor to reorder exercises.',
+      'Enabled horizontal swipe adjustment for weight, reps, RPE, and treadmill values in the routine editor, matching active workout controls.',
     ],
   },
 };

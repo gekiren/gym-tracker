@@ -1,7 +1,9 @@
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView, TextInput, Alert, Modal, Vibration, Keyboard } from 'react-native';
-import { useEffect, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView as RNScrollView, TextInput, Alert, Modal, Vibration, Keyboard, Platform, UIManager, LayoutAnimation } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useAppTheme } from '../src/theme';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useRoutineDraftStore } from '../src/store/routineDraftStore';
@@ -9,22 +11,30 @@ import { addRoutine, updateRoutine, getRoutines, loadFullWorkoutData, getDB, sav
 import { useTranslation } from 'react-i18next';
 import { translateExercise, translateStance } from '../src/i18n';
 import { useShallow } from 'zustand/react/shallow';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { isTreadmillExercise } from '../src/utils/exerciseUtils';
 import { getDisplaySetLabel } from '../src/utils/warmupUtils';
 import { StanceModal } from '../components/active-workout/StanceModal';
+import { KeyboardAvoidingWrapper } from '../components/active-workout/KeyboardAvoidingWrapper';
+import { CompactSwipeableInput } from '../components/active-workout/CompactSwipeableInput';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const RPE_ALLOWED_VALUES = [0, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
 export default function BuildRoutineScreen() {
   const { id: routineIdString } = useLocalSearchParams<{ id: string }>();
   const routineId = routineIdString ? parseInt(routineIdString, 10) : undefined;
   const isEditMode = routineId !== undefined;
   const { 
-    draftRoutine, updateDraftTitle, removeDraftExercise, 
+    draftRoutine, updateDraftTitle, removeDraftExercise, moveDraftExercise,
     addDraftSet, removeDraftSet, updateDraftSet, setDraftRoutine, clearDraft
   } = useRoutineDraftStore(useShallow(state => ({
     draftRoutine: state.draftRoutine,
     updateDraftTitle: state.updateDraftTitle,
     removeDraftExercise: state.removeDraftExercise,
+    moveDraftExercise: state.moveDraftExercise,
     addDraftSet: state.addDraftSet,
     removeDraftSet: state.removeDraftSet,
     updateDraftSet: state.updateDraftSet,
@@ -90,6 +100,15 @@ export default function BuildRoutineScreen() {
     router.push({ pathname: '/exercise/[id]', params: { id: String(targetId), _t: Date.now() } } as any);
   }, []);
 
+  const handleMoveExercise = useCallback((fromIndex: number, toIndex: number) => {
+    if (toIndex < 0 || toIndex >= draftRoutine.exercises.length) return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    moveDraftExercise(fromIndex, toIndex);
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+  }, [draftRoutine.exercises.length, moveDraftExercise]);
+
   const handleRestrictedFeatureAlert = () => {
     Alert.alert(
       'プレミアム機能',
@@ -141,6 +160,8 @@ export default function BuildRoutineScreen() {
             name: ex.name,
             is_unilateral: ex.is_unilateral,
             equipment: ex.equipment,
+            muscle_group: ex.muscle_group,
+            weight_step: ex.weight_step,
             sets: ex.sets.map((s: any) => ({
               id: Math.random().toString(36).substring(7),
               set_number: s.set_number,
@@ -178,6 +199,8 @@ export default function BuildRoutineScreen() {
       name: ex.name,
       is_unilateral: ex.is_unilateral,
       equipment: ex.equipment,
+      muscle_group: ex.muscle_group,
+      weight_step: ex.weight_step,
       sets: ex.sets.map((s: any) => ({
         id: Math.random().toString(36).substring(7),
         set_number: s.set_number,
@@ -229,6 +252,7 @@ export default function BuildRoutineScreen() {
         return {
           id: ex.exercise_id,
           name: ex.exercise_name,
+          weight_step: ex.weight_step,
           sets: uniqueSets
         };
       });
@@ -300,11 +324,12 @@ export default function BuildRoutineScreen() {
         </TouchableOpacity>
       </View>
 
-      <KeyboardAwareScrollView 
-        contentContainerStyle={styles.content} 
-        keyboardShouldPersistTaps="handled" 
-        bottomOffset={16}
-      >
+      <KeyboardAvoidingWrapper>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={false}
+        >
         <Text style={[styles.label, { color: colors.textMuted }]}>{t('ui.build_routine.routine_name_label')}</Text>
         <TextInput
           style={[styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
@@ -391,7 +416,7 @@ export default function BuildRoutineScreen() {
             </View>
 
             {draftRoutine.exercises.map((ex: any, exIdx: number) => (
-              <View key={`${ex.id}-${exIdx}`} style={[styles.exerciseCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View key={ex.uid || `${ex.id}-${exIdx}`} style={[styles.exerciseCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <View style={styles.exerciseCardHeader}>
                   <View style={[styles.badge, { backgroundColor: colors.primary }]}>
                     <Text style={styles.badgeText}>{exIdx + 1}</Text>
@@ -413,6 +438,30 @@ export default function BuildRoutineScreen() {
                       style={styles.exerciseNameChevron}
                     />
                   </TouchableOpacity>
+                  {draftRoutine.exercises.length > 1 && (
+                    <View style={styles.reorderControls}>
+                      <TouchableOpacity
+                        onPress={() => handleMoveExercise(exIdx, exIdx - 1)}
+                        disabled={exIdx === 0}
+                        style={[styles.reorderBtn, exIdx === 0 && styles.reorderBtnDisabled]}
+                        hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('ui.build_routine.move_up')}
+                      >
+                        <Ionicons name="chevron-up" size={20} color={exIdx === 0 ? colors.border : colors.text} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleMoveExercise(exIdx, exIdx + 1)}
+                        disabled={exIdx === draftRoutine.exercises.length - 1}
+                        style={[styles.reorderBtn, exIdx === draftRoutine.exercises.length - 1 && styles.reorderBtnDisabled]}
+                        hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('ui.build_routine.move_down')}
+                      >
+                        <Ionicons name="chevron-down" size={20} color={exIdx === draftRoutine.exercises.length - 1 ? colors.border : colors.text} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
                   <TouchableOpacity onPress={() => removeDraftExercise(exIdx)} style={styles.removeExerciseBtn}>
                     <Ionicons name="trash-outline" size={20} color={colors.danger} />
                   </TouchableOpacity>
@@ -442,6 +491,7 @@ export default function BuildRoutineScreen() {
                       sets={ex.sets}
                       warmupEnabled={!!warmupEnabled}
                       isTreadmill={isTreadmillExercise(ex.name)}
+                      weightStep={ex.weight_step}
                       updateDraftSet={updateDraftSet}
                       removeDraftSet={removeDraftSet}
                       onOpenStanceModal={handleOpenStanceModal}
@@ -469,7 +519,8 @@ export default function BuildRoutineScreen() {
           <Text style={[styles.addExerciseBtnText, { color: colors.primary }]}>{t('ui.build_routine.add_exercise_btn')}</Text>
         </TouchableOpacity>
 
-      </KeyboardAwareScrollView>
+        </ScrollView>
+      </KeyboardAvoidingWrapper>
 
       {/* Routine Selection Modal */}
       <Modal visible={showRoutineModal} animationType="slide" transparent={true} onRequestClose={() => setShowRoutineModal(false)}>
@@ -484,7 +535,7 @@ export default function BuildRoutineScreen() {
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ maxHeight: 400 }}>
+            <RNScrollView style={{ maxHeight: 400 }}>
               {routinesList.map((r) => (
                 <TouchableOpacity 
                   key={r.id} 
@@ -502,7 +553,7 @@ export default function BuildRoutineScreen() {
                   <Text style={{ color: colors.textMuted }}>{t('ui.routines.empty')}</Text>
                 </View>
               )}
-            </ScrollView>
+            </RNScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -520,7 +571,7 @@ export default function BuildRoutineScreen() {
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ maxHeight: 400 }}>
+            <RNScrollView style={{ maxHeight: 400 }}>
               {historyList.map((w) => {
                 const dateStr = new Date(w.start_time).toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit' });
                 return (
@@ -539,7 +590,7 @@ export default function BuildRoutineScreen() {
                   <Text style={{ color: colors.textMuted }}>{t('ui.history.empty')}</Text>
                 </View>
               )}
-            </ScrollView>
+            </RNScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -575,6 +626,9 @@ const styles = StyleSheet.create({
   exerciseNameBtn: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', marginRight: 8 },
   exerciseName: { flexShrink: 1, fontSize: 16, fontWeight: '600' },
   exerciseNameChevron: { marginLeft: 4, flexShrink: 0 },
+  reorderControls: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 4 },
+  reorderBtn: { minWidth: 38, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  reorderBtnDisabled: { opacity: 0.25 },
   removeExerciseBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
   setsContainer: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)', paddingTop: 12 },
   setsHeaderRow: { flexDirection: 'row', marginBottom: 6, paddingHorizontal: 4 },
@@ -583,8 +637,8 @@ const styles = StyleSheet.create({
   setNumberText: { fontSize: 14, fontWeight: '600' },
   stanceBtn: { width: 74, minHeight: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   stanceBtnText: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  setInput: { flex: 1, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, minHeight: 38, paddingVertical: 6, paddingHorizontal: 4, textAlign: 'center', fontSize: 15 },
-  rpeInput: { width: 48, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, minHeight: 38, paddingVertical: 6, paddingHorizontal: 4, textAlign: 'center', fontSize: 15 },
+  setInput: { flex: 1, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingVertical: 0, paddingHorizontal: 4, textAlign: 'center', fontSize: 15, fontWeight: '600' },
+  rpeInput: { width: 48, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingVertical: 0, paddingHorizontal: 4, textAlign: 'center', fontSize: 15, fontWeight: '600' },
   deleteSetBtn: { width: 30, height: 38, alignItems: 'center', justifyContent: 'center' },
   addSetRowBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8, minHeight: 44, paddingVertical: 8 },
   addSetRowBtnText: { fontSize: 14, fontWeight: '600' },
@@ -612,13 +666,14 @@ const styles = StyleSheet.create({
   modalListItemSubtext: { fontSize: 12 }
 });
 
-function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, updateDraftSet, removeDraftSet, onOpenStanceModal, setsCount, t }: {
+function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, weightStep, updateDraftSet, removeDraftSet, onOpenStanceModal, setsCount, t }: {
   exIdx: number;
   setIdx: number;
   set: any;
   sets: any[];
   warmupEnabled: boolean;
   isTreadmill?: boolean;
+  weightStep?: number;
   updateDraftSet: (exIdx: number, setIdx: number, changes: any) => void;
   removeDraftSet: (exIdx: number, setIdx: number) => void;
   onOpenStanceModal: (exIdx: number, setIdx: number, currentValue: string | null) => void;
@@ -636,6 +691,14 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
   const [isFocusedSpeed, setIsFocusedSpeed] = useState(false);
   const [isFocusedIncline, setIsFocusedIncline] = useState(false);
   const [isFocusedRpe, setIsFocusedRpe] = useState(false);
+  const [weightSel, setWeightSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [repsSel, setRepsSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [speedSel, setSpeedSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [inclineSel, setInclineSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [rpeSel, setRpeSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const repsInputRef = useRef<any>(null);
+  const inclineInputRef = useRef<any>(null);
+  const rpeInputRef = useRef<any>(null);
 
   // 外部/親からの更新があった場合のみ同期
   useEffect(() => {
@@ -688,8 +751,9 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
   }, [set.rpe]);
 
   const handleWeightChange = (val: string) => {
-    if (val === '' || /^\d{0,3}([.,]\d{0,1})?$/.test(val)) {
+    if (val === '' || /^\d{0,3}([.,]\d{0,2})?$/.test(val)) {
       setLocalWeight(val);
+      setWeightSel(undefined);
       const parsedVal = val.replace(',', '.');
       updateDraftSet(exIdx, setIdx, { weight: parsedVal !== '' && parsedVal !== '.' ? parseFloat(parsedVal) : null });
     }
@@ -698,6 +762,7 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
   const handleRepsChange = (val: string) => {
     if (val === '' || /^\d{0,3}$/.test(val)) {
       setLocalReps(val);
+      setRepsSel(undefined);
       updateDraftSet(exIdx, setIdx, { reps: val !== '' ? parseInt(val, 10) : null });
     }
   };
@@ -705,6 +770,7 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
   const handleSpeedChange = (val: string) => {
     if (val === '' || /^\d{0,2}([.,]\d{0,1})?$/.test(val)) {
       setLocalSpeed(val);
+      setSpeedSel(undefined);
       const parsedVal = val.replace(',', '.');
       updateDraftSet(exIdx, setIdx, { speed: parsedVal !== '' && parsedVal !== '.' ? parseFloat(parsedVal) : null });
     }
@@ -713,6 +779,7 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
   const handleInclineChange = (val: string) => {
     if (val === '' || /^\d{0,2}([.,]\d{0,1})?$/.test(val)) {
       setLocalIncline(val);
+      setInclineSel(undefined);
       const parsedVal = val.replace(',', '.');
       updateDraftSet(exIdx, setIdx, { incline: parsedVal !== '' && parsedVal !== '.' ? parseFloat(parsedVal) : null });
     }
@@ -724,11 +791,36 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
       const num = parsedVal !== '' && parsedVal !== '.' ? parseFloat(parsedVal) : null;
       if (num !== null && num > 10) {
         setLocalRpe('10');
+        setRpeSel(undefined);
         updateDraftSet(exIdx, setIdx, { rpe: 10 });
       } else {
         setLocalRpe(val);
+        setRpeSel(undefined);
         updateDraftSet(exIdx, setIdx, { rpe: num });
       }
+    }
+  };
+
+  // CompactSwipeableInput はフラットオブジェクトの style.backgroundColor / style.color を参照する
+  const buildSwipeInputStyle = (baseStyle: any, hasValue: boolean) =>
+    StyleSheet.flatten([
+      baseStyle,
+      {
+        backgroundColor: colors.background,
+        borderColor: colors.border,
+        color: hasValue ? colors.text : colors.textMuted,
+      },
+    ]);
+
+  const clearTrailingSeparatorOnBlur = (
+    raw: string,
+    setLocal: (val: string) => void,
+    field: 'weight' | 'speed' | 'incline' | 'rpe'
+  ) => {
+    const trimmed = raw.trim();
+    if (trimmed === '.' || trimmed === ',') {
+      setLocal('');
+      updateDraftSet(exIdx, setIdx, { [field]: null });
     }
   };
 
@@ -789,69 +881,140 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, u
 
       {isTreadmill ? (
         <>
-          <TextInput
-            style={[styles.setInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+          <CompactSwipeableInput
+            style={buildSwipeInputStyle(styles.setInput, localSpeed !== '')}
             keyboardType="decimal-pad"
+            step={0.1}
+            minValue={0}
+            maxValue={99.9}
             placeholder="—"
             placeholderTextColor={colors.textMuted}
             value={localSpeed}
+            selection={localSpeed === '' ? (speedSel ?? { start: 0, end: 0 }) : speedSel}
+            onSelectionChange={() => {}}
             onChangeText={handleSpeedChange}
-            onFocus={() => setIsFocusedSpeed(true)}
-            onBlur={() => setIsFocusedSpeed(false)}
+            selectTextOnFocus={true}
+            onFocus={() => {
+              setIsFocusedSpeed(true);
+              if (localSpeed === '') setSpeedSel({ start: 0, end: 0 });
+            }}
+            onBlur={() => {
+              setIsFocusedSpeed(false);
+              setSpeedSel(undefined);
+              clearTrailingSeparatorOnBlur(localSpeed, setLocalSpeed, 'speed');
+            }}
+            returnKeyType="next"
+            onSubmitEditing={() => inclineInputRef.current?.focus()}
           />
-          <TextInput
-            style={[styles.setInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+          <CompactSwipeableInput
+            inputRef={inclineInputRef}
+            style={buildSwipeInputStyle(styles.setInput, localIncline !== '')}
             keyboardType="decimal-pad"
+            step={1}
+            minValue={0}
+            maxValue={99.9}
             placeholder="—"
             placeholderTextColor={colors.textMuted}
             value={localIncline}
+            selection={localIncline === '' ? (inclineSel ?? { start: 0, end: 0 }) : inclineSel}
+            onSelectionChange={() => {}}
             onChangeText={handleInclineChange}
-            onFocus={() => setIsFocusedIncline(true)}
-            onBlur={() => setIsFocusedIncline(false)}
+            selectTextOnFocus={true}
+            onFocus={() => {
+              setIsFocusedIncline(true);
+              if (localIncline === '') setInclineSel({ start: 0, end: 0 });
+            }}
+            onBlur={() => {
+              setIsFocusedIncline(false);
+              setInclineSel(undefined);
+              clearTrailingSeparatorOnBlur(localIncline, setLocalIncline, 'incline');
+            }}
+            returnKeyType="next"
+            onSubmitEditing={() => rpeInputRef.current?.focus()}
           />
         </>
       ) : (
         <>
-          <TextInput
-            style={[styles.setInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+          <CompactSwipeableInput
+            style={buildSwipeInputStyle(styles.setInput, localWeight !== '')}
             keyboardType="decimal-pad"
+            step={weightStep ?? 2.5}
+            minValue={0}
+            maxValue={999.9}
             placeholder="—"
             placeholderTextColor={colors.textMuted}
             value={localWeight}
+            selection={localWeight === '' ? (weightSel ?? { start: 0, end: 0 }) : weightSel}
+            onSelectionChange={() => {}}
             onChangeText={handleWeightChange}
-            onFocus={() => setIsFocusedWeight(true)}
-            onBlur={() => setIsFocusedWeight(false)}
+            selectTextOnFocus={true}
+            onFocus={() => {
+              setIsFocusedWeight(true);
+              if (localWeight === '') setWeightSel({ start: 0, end: 0 });
+            }}
+            onBlur={() => {
+              setIsFocusedWeight(false);
+              setWeightSel(undefined);
+              clearTrailingSeparatorOnBlur(localWeight, setLocalWeight, 'weight');
+            }}
+            returnKeyType="next"
+            onSubmitEditing={() => repsInputRef.current?.focus()}
           />
 
-          <TextInput
-            style={[styles.setInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+          <CompactSwipeableInput
+            inputRef={repsInputRef}
+            style={buildSwipeInputStyle(styles.setInput, localReps !== '')}
             keyboardType="numeric"
+            step={1}
+            minValue={0}
+            maxValue={999}
             placeholder="—"
             placeholderTextColor={colors.textMuted}
             value={localReps}
+            selection={localReps === '' ? (repsSel ?? { start: 0, end: 0 }) : repsSel}
+            onSelectionChange={() => {}}
             onChangeText={handleRepsChange}
-            onFocus={() => setIsFocusedReps(true)}
-            onBlur={() => setIsFocusedReps(false)}
+            selectTextOnFocus={true}
+            onFocus={() => {
+              setIsFocusedReps(true);
+              if (localReps === '') setRepsSel({ start: 0, end: 0 });
+            }}
+            onBlur={() => {
+              setIsFocusedReps(false);
+              setRepsSel(undefined);
+            }}
+            returnKeyType="next"
+            onSubmitEditing={() => rpeInputRef.current?.focus()}
           />
         </>
       )}
 
-      <TextInput
-        style={[styles.rpeInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
-        keyboardType="decimal-pad"
+      <CompactSwipeableInput
+        inputRef={rpeInputRef}
+        style={buildSwipeInputStyle(styles.rpeInput, localRpe !== '')}
+        keyboardType="numeric"
+        step={0.5}
+        minValue={0}
+        maxValue={10}
+        allowedValues={RPE_ALLOWED_VALUES}
         placeholder="—"
         placeholderTextColor={colors.textMuted}
         value={localRpe}
+        selection={localRpe === '' ? (rpeSel ?? { start: 0, end: 0 }) : rpeSel}
+        onSelectionChange={() => {}}
         onChangeText={handleRpeChange}
-        onFocus={() => setIsFocusedRpe(true)}
+        selectTextOnFocus={true}
+        onFocus={() => {
+          setIsFocusedRpe(true);
+          if (localRpe === '') setRpeSel({ start: 0, end: 0 });
+        }}
         onBlur={() => {
           setIsFocusedRpe(false);
-          const trimmed = localRpe.trim();
-          if (trimmed === '.' || trimmed === ',') {
-            setLocalRpe('');
-            updateDraftSet(exIdx, setIdx, { rpe: null });
-          }
+          setRpeSel(undefined);
+          clearTrailingSeparatorOnBlur(localRpe, setLocalRpe, 'rpe');
         }}
+        returnKeyType="done"
+        onSubmitEditing={() => Keyboard.dismiss()}
       />
 
       <TouchableOpacity 

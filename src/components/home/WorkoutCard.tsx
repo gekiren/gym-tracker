@@ -1,9 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import * as Updates from 'expo-updates';
 
 import { useAppTheme } from '../../theme';
 import { useWorkoutStore } from '../../store/workoutStore';
@@ -20,7 +18,6 @@ export const WorkoutCard = () => {
 
   // Local State
   const [lastWorkoutSummary, setLastWorkoutSummary] = useState<LastWorkoutSummary | null>(null);
-  const [isDebugExpanded, setIsDebugExpanded] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -110,32 +107,6 @@ export const WorkoutCard = () => {
                 <Text style={[styles.inactiveText, { color: colors.textMuted }]}>
                   {t('ui.home.no_set_records') || 'セット記録なし'} ({lastWorkoutSummary.totalSets}セット)
                 </Text>
-              )}
-
-              {Updates.channel !== 'production' && lastWorkoutSummary?.debugInfo && (
-                <View style={styles.debugWrapper}>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => setIsDebugExpanded(prev => !prev)}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    style={styles.debugToggleBtn}
-                  >
-                    <Ionicons name="bug-outline" size={14} color="#ffb74d" />
-                    <Text style={styles.debugToggleText}>
-                      {isDebugExpanded
-                        ? t('ui.home.debug_close') || 'Debug 閉じる'
-                        : t('ui.home.debug') || 'Debug'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {isDebugExpanded && (
-                    <View style={styles.debugBox}>
-                      <Text style={styles.debugBoxText} numberOfLines={6}>
-                        [Staging Debug] {lastWorkoutSummary.debugInfo}
-                      </Text>
-                    </View>
-                  )}
-                </View>
               )}
             </>
           ) : (
@@ -228,38 +199,5 @@ const styles = StyleSheet.create({
   },
   muscleVolumeValue: {
     fontWeight: 'bold',
-  },
-  debugWrapper: {
-    marginTop: 8,
-  },
-  debugToggleBtn: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    backgroundColor: 'rgba(255, 183, 77, 0.12)',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 183, 77, 0.3)',
-  },
-  debugToggleText: {
-    color: '#ffb74d',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  debugBox: {
-    marginTop: 8,
-    padding: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 183, 77, 0.2)',
-  },
-  debugBoxText: {
-    color: '#ffb74d',
-    fontSize: 12,
-    lineHeight: 18,
   },
 });

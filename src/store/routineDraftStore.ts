@@ -15,11 +15,16 @@ export interface DraftExerciseSet {
   stance?: string | null;
 }
 
+const generateDraftUid = () => `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
+
 export interface DraftExercise {
+  uid?: string;
   id: number;
   name: string;
   is_unilateral?: number;
   equipment?: string;
+  muscle_group?: string;
+  weight_step?: number;
   sets: DraftExerciseSet[];
 }
 
@@ -29,8 +34,9 @@ export interface RoutineDraftState {
     exercises: DraftExercise[];
   };
   updateDraftTitle: (title: string) => void;
-  addDraftExercise: (exercise: { id: number; name: string; is_unilateral?: number; equipment?: string; default_stance?: string | null; default_variation?: string | null }) => void;
+  addDraftExercise: (exercise: { id: number; name: string; is_unilateral?: number; equipment?: string; muscle_group?: string; weight_step?: number; default_stance?: string | null; default_variation?: string | null }) => void;
   removeDraftExercise: (index: number) => void;
+  moveDraftExercise: (fromIndex: number, toIndex: number) => void;
   addDraftSet: (exerciseIndex: number) => void;
   removeDraftSet: (exerciseIndex: number, setIndex: number) => void;
   updateDraftSet: (exerciseIndex: number, setIndex: number, changes: Partial<DraftExerciseSet>) => void;
@@ -58,10 +64,13 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
       variation: initialStance
     };
     const enrichedExercise: DraftExercise = {
+      uid: generateDraftUid(),
       id: exercise.id,
       name: exercise.name,
       is_unilateral: exercise.is_unilateral,
       equipment: exercise.equipment,
+      muscle_group: exercise.muscle_group,
+      weight_step: exercise.weight_step,
       sets: [defaultSet]
     };
     return {
@@ -74,6 +83,24 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
       exercises: state.draftRoutine.exercises.filter((_, i) => i !== index)
     }
   })),
+  moveDraftExercise: (fromIndex, toIndex) => set((state) => {
+    const list = state.draftRoutine.exercises;
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= list.length ||
+      toIndex >= list.length ||
+      fromIndex === toIndex
+    ) {
+      return state;
+    }
+    const nextExercises = [...list];
+    const [moved] = nextExercises.splice(fromIndex, 1);
+    nextExercises.splice(toIndex, 0, moved);
+    return {
+      draftRoutine: { ...state.draftRoutine, exercises: nextExercises }
+    };
+  }),
   addDraftSet: (exerciseIndex) => set((state) => {
     const nextExercises = state.draftRoutine.exercises.map((ex, idx) => {
       if (idx === exerciseIndex) {
@@ -133,7 +160,13 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
     };
   }),
   setDraftRoutine: (title, exercises) => set({
-    draftRoutine: { title, exercises }
+    draftRoutine: {
+      title,
+      exercises: exercises.map((ex: DraftExercise) => ({
+        ...ex,
+        uid: ex.uid || generateDraftUid(),
+      })),
+    }
   }),
   clearDraft: () => set({
     draftRoutine: { title: '', exercises: [] }
