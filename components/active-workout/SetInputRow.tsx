@@ -393,16 +393,18 @@ export function SetInputRow({
       rightThreshold={40}
     >
       <View style={{ backgroundColor: colors.card }}>
-        <View style={[styles.row, set.is_completed && styles.rowCompleted]}>
+        <View style={[styles.row, !isTreadmill && !isAerobic && styles.rowTopAligned, set.is_completed && styles.rowCompleted]}>
           <Pressable
             onLongPress={canToggleWarmup ? () => {
               try { Vibration.vibrate(25); } catch {}
               toggleSetWarmup?.(ex.id, set.id);
             } : undefined}
             delayLongPress={350}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             style={{
               width: isTreadmill ? 40 : (isAerobic ? 44 : 32),
-              minHeight: 34,
+              height: isTreadmill || isAerobic ? undefined : 30,
+              minHeight: isTreadmill || isAerobic ? 34 : 30,
               alignItems: 'center',
               justifyContent: 'center',
               overflow: 'hidden',
@@ -994,7 +996,7 @@ export function SetInputRow({
         )}
 
         {/* Check Button & RM Display */}
-        <View style={{ width: 30, alignItems: 'center' }}>
+        <View style={{ width: 30, height: isTreadmill || isAerobic ? undefined : 30, alignItems: 'center', justifyContent: 'center' }}>
           <GHTouchableOpacity
             style={[
               styles.checkBtn,
@@ -1150,6 +1152,7 @@ export function SetInputRow({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, paddingHorizontal: 4 },
+  rowTopAligned: { alignItems: 'flex-start' },
   rowCompleted: { opacity: 0.7 },
   tdSet: { width: '100%', textAlign: 'center', fontSize: 14, fontWeight: '500' },
   input: {
@@ -1281,7 +1284,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     overflow: 'hidden',
-    height: 32,
+    height: 30,
     justifyContent: 'center',
     paddingLeft: 4,
     paddingRight: 2,

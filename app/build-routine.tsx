@@ -765,9 +765,9 @@ const styles = StyleSheet.create({
   weightModeOptionText: { fontSize: 12, fontWeight: '700' },
   setsHeaderRow: { flexDirection: 'row', marginBottom: 6, paddingHorizontal: 4 },
   setsHeaderTh: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  setRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 },
+  setRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, paddingHorizontal: 4 },
   setNumberText: { fontSize: 14, fontWeight: '600' },
-  stanceBtn: { width: 74, minHeight: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
+  stanceBtn: { width: 74, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   stanceBtnText: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
   weightCol: { flex: 1, marginHorizontal: 2, alignItems: 'center' },
   weightSubText: { fontSize: 11, fontWeight: '600', lineHeight: 14, marginTop: 2, textAlign: 'center' },
@@ -1038,7 +1038,7 @@ function RoutineSetRow({
         delayLongPress={350}
         style={{
           width: 28,
-          minHeight: 34,
+          height: 38,
           alignItems: 'center',
           justifyContent: 'center',
           borderRadius: 6,
