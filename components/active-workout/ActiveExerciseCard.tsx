@@ -9,7 +9,7 @@ import { useAppTheme } from '../../src/theme';
 import { translateExercise } from '../../src/i18n';
 import { SetInputRow } from './SetInputRow';
 import { StanceModalTarget } from '../../src/hooks/useActiveWorkout';
-import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
+import { isBarbellEquipment, isTreadmillExercise } from '../../src/utils/exerciseUtils';
 import { calculateEffective1RM, formatVolume, roundVolume } from '../../src/utils/workoutStats';
 
 interface ActiveExerciseCardProps {
@@ -28,6 +28,7 @@ interface ActiveExerciseCardProps {
   onToggleSetWarmup?: (exId: string, setId: string) => void;
   onRemoveSet: (exId: string, setId: string) => void;
   onSetActiveSetForCalc: (target: { exId: string; setId: string } | null) => void;
+  onOpenPlateCalc: (ex: any) => void;
   calculateRM: (weight: number | null, reps: number | null) => number | null;
 }
 
@@ -77,12 +78,14 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
   onToggleSetWarmup,
   onRemoveSet,
   onSetActiveSetForCalc,
+  onOpenPlateCalc,
   calculateRM,
 }) => {
   const { colors } = useAppTheme();
 
   const exerciseNameText = translateExercise(ex.name);
   const isLongName = exerciseNameText.length > 13;
+  const isBarbell = isBarbellEquipment(ex.equipment);
   const isAerobicOrTreadmill = ex.muscle_group === '有酸素' || isTreadmillExercise(ex.name);
   const warmupEnabled = !!settings.warmupEnabled;
   const showVolume = ex.muscle_group !== '有酸素' && !!settings.displayFields?.showVolume;
@@ -127,7 +130,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
       >
         <View style={{ backgroundColor: colors.card, paddingTop: 0, paddingBottom: 2 }}>
           <View style={styles.headerRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
               <GHTouchableOpacity
                 onPress={() => {
                   const targetId = ex.exercise_id || ex.id;
@@ -139,7 +142,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
                 }}
                 onLongPress={() => onDeleteExercise(ex)}
                 delayLongPress={500}
-                style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '82%', marginBottom: 2, minHeight: 36 }}
+                style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2, minHeight: 36 }}
               >
                 <Text
                   style={[styles.exerciseTitle, { color: colors.primary }, isLongName && { fontSize: 15 }]}
@@ -152,6 +155,20 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
               </GHTouchableOpacity>
             </View>
             <View style={styles.headerIcons}>
+              {isBarbell && (
+                <GHTouchableOpacity
+                  onPress={() => onOpenPlateCalc(ex)}
+                  style={styles.headerIconBtn}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityLabel={t('ui.accessibility.plate_calculator')}
+                >
+                  <Ionicons
+                    name="barbell-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </GHTouchableOpacity>
+              )}
               <GHTouchableOpacity
                 onPress={() => onToggleNotes(ex.id)}
                 style={styles.headerIconBtn}

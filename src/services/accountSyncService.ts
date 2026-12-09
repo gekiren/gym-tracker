@@ -345,6 +345,39 @@ export async function signInWithGoogle(): Promise<AccountSyncResult> {
 }
 
 /**
+ * サイレントに有効な Google ID トークンを取得する（他モジュールからの共有利用向け）
+ */
+export async function getValidGoogleIdTokenSilently(): Promise<string | null> {
+  const pkg = getGoogleSigninModule();
+  if (!pkg?.GoogleSignin) {
+    return null;
+  }
+
+  try {
+    return await runGoogleSigninExclusive(async () => {
+      configureGoogleSignIn();
+      const silentRes = await pkg.GoogleSignin.signInSilently();
+      if (silentRes?.type === 'noSavedCredentialFound') {
+        return null;
+      }
+
+      const userData = silentRes?.data ?? silentRes;
+      let idToken: string | null = userData?.idToken ?? null;
+
+      if (!idToken && typeof pkg.GoogleSignin.getTokens === 'function') {
+        const tokens = await pkg.GoogleSignin.getTokens();
+        idToken = tokens?.idToken ?? null;
+      }
+
+      return idToken;
+    });
+  } catch (err) {
+    console.warn('getValidGoogleIdTokenSilently warning:', err);
+    return null;
+  }
+}
+
+/**
  * バックグラウンド（起動時・課金完了時・手動再同期時）でのサイレントステータス同期
  */
 export async function syncAccountStatusSilently(): Promise<AccountSyncResult> {

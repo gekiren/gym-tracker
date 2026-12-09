@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.80',
+  version: '2.3.82',
   title: {
-    ja: '🛠️ ボリューム表示の修正',
-    en: '🛠️ Volume Display Fix',
+    ja: '🎵 音楽プレイヤー連携・ワンボタン再生を追加',
+    en: '🎵 Music Player Sync & One-Tap Playback',
   },
   notes: {
     ja: [
-      '小数点を含む重量で記録した際に、ボリューム表示が長い小数（例: 3073.2000000000003）になって文字が小さく崩れる不具合を修正しました。',
-      'ワークアウト記録画面のボリューム表示を見やすい2行レイアウトに調整しました。',
+      'ワークアウト画面から音楽プレイヤーを画面遷移なしでワンボタン再生・操作できるようになりました。',
+      'プレイリスト選択・シャッフル切替・クラウド同期に対応した専用モーダルを追加しました（連携機能の利用には最新Androidビルドが必要です）。',
     ],
     en: [
-      'Fixed an issue where decimal weights caused floating-point artifacts (e.g., 3073.2000000000003) and shrunk volume text.',
-      'Improved the volume display layout on active workout cards for better readability.',
+      'Added one-tap music playback and remote controls directly on the active workout screen without switching apps.',
+      'Added a playlist selector modal with shuffle toggle and cloud playlist sync (requires the latest Android native build).',
     ],
   },
 };

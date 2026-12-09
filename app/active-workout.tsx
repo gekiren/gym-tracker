@@ -18,9 +18,11 @@ import { calculateRM } from '../src/utils/workoutStats';
 import { useActiveWorkout } from '../src/hooks/useActiveWorkout';
 import { ActiveWorkoutHeaderLeft, ActiveWorkoutHeaderRight } from '../components/active-workout/ActiveWorkoutHeader';
 import { ActiveExerciseCard } from '../components/active-workout/ActiveExerciseCard';
-import { HeartRateHeaderBadge } from '../components/active-workout/HeartRateHeaderBadge';
 import { HeartRateDeviceModal } from '../components/active-workout/HeartRateDeviceModal';
+import { MusicQuickControl } from '../components/active-workout/MusicQuickControl';
+import { MusicPlaylistModal } from '../components/active-workout/MusicPlaylistModal';
 import { useHeartRateStore } from '../src/store/heartRateStore';
+import { useMusicSyncStore } from '../src/store/musicSyncStore';
 
 function KeepAwakeController() {
   useKeepAwake();
@@ -75,6 +77,7 @@ export default function ActiveWorkoutScreen() {
     handleSelectStance,
     handleAddCustomStance,
     handleRemoveCustomStance,
+    handleOpenPlateCalcForExercise,
     handleApplyPlateCalc,
   } = useActiveWorkout();
 
@@ -82,10 +85,12 @@ export default function ActiveWorkoutScreen() {
   const isAndroid = Platform.OS === 'android';
   const safeBottomOffset = isAndroid ? (insets.bottom === 0 ? 48 : insets.bottom) : insets.bottom;
   const [hrModalVisible, setHrModalVisible] = useState(false);
+  const [musicModalVisible, setMusicModalVisible] = useState(false);
   const autoConnectAttemptedRef = useRef(false);
 
   useEffect(() => {
     useHeartRateStore.getState().loadSavedDevice();
+    useMusicSyncStore.getState().loadCachedState();
   }, []);
 
   useEffect(() => {
@@ -113,19 +118,22 @@ export default function ActiveWorkoutScreen() {
       <Stack.Screen
         options={{
           title: '',
-          headerTitleAlign: 'left',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitle: () => <HeartRateHeaderBadge onPress={() => setHrModalVisible(true)} />,
-          headerLeft: () => <ActiveWorkoutHeaderLeft t={t} onBack={handleBack} />,
-          headerRight: () => (
-            <ActiveWorkoutHeaderRight
+          headerLeft: () => (
+            <ActiveWorkoutHeaderLeft
               isWorkoutStarted={isWorkoutStarted}
               startTime={startTime}
+              t={t}
+              onBack={handleBack}
+              onOpenHeartRate={() => setHrModalVisible(true)}
+            />
+          ),
+          headerRight: () => (
+            <ActiveWorkoutHeaderRight
               restTimerActive={restTimerActive}
               isSaving={isSaving}
               t={t}
-              onOpenPlateCalc={() => setPlateCalcVisible(true)}
               onManualTimer={handleManualTimer}
               onFinish={handleFinish}
             />
@@ -148,6 +156,9 @@ export default function ActiveWorkoutScreen() {
                 <Ionicons name="checkmark-circle" size={14} color={colors.success} style={{ marginLeft: 4 }} />
               ) : null}
             </TouchableOpacity>
+            {isAndroid && (
+              <MusicQuickControl onOpenModal={() => setMusicModalVisible(true)} />
+            )}
           </View>
 
           {(showWorkoutNotes || workoutNotes) && (
@@ -199,6 +210,7 @@ export default function ActiveWorkoutScreen() {
               onToggleSetWarmup={toggleSetWarmup}
               onRemoveSet={removeSet}
               onSetActiveSetForCalc={setActiveSetForCalc}
+              onOpenPlateCalc={handleOpenPlateCalcForExercise}
               calculateRM={calculateRM}
             />
           ))}
@@ -279,6 +291,14 @@ export default function ActiveWorkoutScreen() {
         visible={hrModalVisible}
         onClose={() => setHrModalVisible(false)}
       />
+
+      {/* 音楽プレイヤー連携・プレイリスト選択モーダル (Android限定) */}
+      {isAndroid && (
+        <MusicPlaylistModal
+          visible={musicModalVisible}
+          onClose={() => setMusicModalVisible(false)}
+        />
+      )}
     </View>
   );
 }

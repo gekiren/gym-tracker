@@ -1,0 +1,10 @@
+{
+  "name": "music-player-bridge",
+  "platforms": ["android"],
+  "android": {
+    "package": "expo.modules.musicplayerbridge",
+    "modules": [
+      "expo.modules.musicplayerbridge.MusicPlayerBridgeModule"
+    ]
+  }
+}

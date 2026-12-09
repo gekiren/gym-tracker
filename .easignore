@@ -2,8 +2,10 @@
 # This ensures large native directories, node_modules, and past build outputs are not uploaded to Expo servers.
 
 node_modules/
-android/
-ios/
+/android/
+/ios/
+modules/*/android/build/
+modules/*/android/.gradle/
 dist/
 .expo/
 releases/

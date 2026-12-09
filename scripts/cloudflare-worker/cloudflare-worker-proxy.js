@@ -6,6 +6,8 @@
  * - /api/chat : Fitness AI Coach text chat (Gemini / Gemma 4 / DeepSeek)
  * - /api/nutrition-image : Image-based nutrition analysis (returns structured JSON)
  * - /api/nutrition : Text-based nutrition analysis (returns structured JSON)
+ * - /api/account/sync : Common Google account auth & entitlement sync
+ * - /api/music/playlists : Music player playlist catalog upsert & list sync
  */
 
 /**
@@ -83,6 +85,7 @@ export default {
       const isNutritionImageEndpoint = url.pathname.endsWith("/nutrition-image");
       const isNutritionTextEndpoint = url.pathname.endsWith("/nutrition");
       const isAccountSyncEndpoint = url.pathname.endsWith("/account/sync");
+      const isMusicPlaylistsEndpoint = url.pathname.endsWith("/music/playlists");
 
       // 2. Parse Incoming Payload
       const payload = await request.json();
@@ -212,6 +215,108 @@ export default {
           status: 200,
           headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
         });
+      }
+
+      // ─── 0.5. 音楽プレイヤー プレイリスト同期 (/api/music/playlists) ───
+      if (isMusicPlaylistsEndpoint) {
+        const { idToken, action = "list", playlists = [] } = payload;
+        if (!idToken) {
+          return new Response(JSON.stringify({ success: false, error: "Missing idToken" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          });
+        }
+
+        if (action !== "upsert" && action !== "list") {
+          return new Response(JSON.stringify({ success: false, error: "Invalid action" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          });
+        }
+
+        const expectedClientId =
+          env.GOOGLE_WEB_CLIENT_ID ||
+          "964579885772-vj0lkavaarut3ulbli9g2m50igc8kr5c.apps.googleusercontent.com";
+        const verifyUrl = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
+        const verifyRes = await fetchWithTimeout(verifyUrl, { method: "GET" }, 6000);
+
+        if (!verifyRes.ok) {
+          return new Response(JSON.stringify({ success: false, error: "Invalid Google ID Token" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          });
+        }
+
+        const tokenInfo = await verifyRes.json();
+        if (!tokenInfo.sub || (expectedClientId && tokenInfo.aud !== expectedClientId)) {
+          return new Response(JSON.stringify({ success: false, error: "Token audience mismatch" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          });
+        }
+
+        const kvStore = env.USER_ACCOUNT_KV || env.AI_LIMIT_KV;
+        if (!kvStore) {
+          return new Response(JSON.stringify({ success: false, error: "KV store not bound" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          });
+        }
+
+        const kvKey = `music_playlists:${tokenInfo.sub}`;
+
+        if (action === "upsert") {
+          const sanitized = Array.isArray(playlists)
+            ? playlists
+                .filter((p) => p && typeof p.id === "string" && typeof p.name === "string")
+                .slice(0, 100)
+                .map((p) => ({
+                  id: String(p.id).slice(0, 128),
+                  name: String(p.name).slice(0, 120),
+                  type: p.type === "builtin" || p.type === "folder" ? p.type : "custom",
+                  trackCount: Math.max(0, Number(p.trackCount) || 0),
+                  updatedAt: Number(p.updatedAt) || Date.now(),
+                }))
+            : [];
+
+          const record = {
+            userId: tokenInfo.sub,
+            updatedAt: new Date().toISOString(),
+            playlists: sanitized,
+          };
+
+          await kvStore.put(kvKey, JSON.stringify(record));
+          return new Response(
+            JSON.stringify({ success: true, count: sanitized.length, updatedAt: record.updatedAt }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+            }
+          );
+        }
+
+        // action === "list"
+        const raw = await kvStore.get(kvKey);
+        let parsed = { playlists: [], updatedAt: null };
+        if (raw) {
+          try {
+            parsed = JSON.parse(raw);
+          } catch (parseErr) {
+            console.error("Failed to parse music playlists KV:", parseErr);
+          }
+        }
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            playlists: Array.isArray(parsed?.playlists) ? parsed.playlists : [],
+            updatedAt: parsed?.updatedAt || null,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          }
+        );
       }
       const { message, image, imageBase64, textInput, workout_history, user_weight, weight_unit, language, ocrHintText, userMemo } = payload;
       const rawImageData = image || imageBase64;
