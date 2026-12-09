@@ -277,6 +277,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
           setStanceModalTarget={target => onOpenStanceModal(target as any)}
           setStanceModalVisible={() => {}}
           displayFields={settings.displayFields}
+          bodyWeight={settings.bodyWeight ?? null}
         />
       ))}
 

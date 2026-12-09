@@ -24,6 +24,7 @@ export function WorkoutTimerSettingsContent() {
   const [bodyWeight, setLocalBodyWeight] = useState(settings.bodyWeight ? settings.bodyWeight.toString() : '');
   const [showRpe, setShowRpe] = useState(settings.displayFields.showRpe);
   const [show1RM, setShow1RM] = useState(settings.displayFields.show1RM);
+  const [show1RMPercent, setShow1RMPercent] = useState(settings.displayFields.show1RMPercent !== false);
   const [showVolume, setShowVolume] = useState(settings.displayFields.showVolume);
   const [showStance, setShowStance] = useState(settings.displayFields.showStance);
   const [crashConsent, setCrashConsent] = useState(settings.crashConsent);
@@ -44,6 +45,7 @@ export function WorkoutTimerSettingsContent() {
     setLocalBodyWeight(settings.bodyWeight ? settings.bodyWeight.toString() : '');
     setShowRpe(settings.displayFields.showRpe);
     setShow1RM(settings.displayFields.show1RM);
+    setShow1RMPercent(settings.displayFields.show1RMPercent !== false);
     setShowVolume(settings.displayFields.showVolume);
     setShowStance(settings.displayFields.showStance);
     setCrashConsent(settings.crashConsent);
@@ -131,15 +133,17 @@ export function WorkoutTimerSettingsContent() {
     }
   };
 
-  const handleToggleDisplayField = async (field: 'showRpe' | 'show1RM' | 'showVolume' | 'showStance', val: boolean) => {
+  const handleToggleDisplayField = async (field: 'showRpe' | 'show1RM' | 'show1RMPercent' | 'showVolume' | 'showStance', val: boolean) => {
     const keyMap: Record<string, string> = {
       showRpe: 'display_rpe',
       show1RM: 'display_1rm',
+      show1RMPercent: 'display_1rm_percent',
       showVolume: 'display_volume',
       showStance: 'display_stance',
     };
     if (field === 'showRpe') setShowRpe(val);
     else if (field === 'show1RM') setShow1RM(val);
+    else if (field === 'show1RMPercent') setShow1RMPercent(val);
     else if (field === 'showVolume') setShowVolume(val);
     else if (field === 'showStance') setShowStance(val);
     useSettingsStore.getState().setDisplayFields({ [field]: val });
@@ -152,6 +156,7 @@ export function WorkoutTimerSettingsContent() {
       <DisplayFieldsSection
         showRpe={showRpe}
         show1RM={show1RM}
+        show1RMPercent={show1RMPercent}
         showVolume={showVolume}
         showStance={showStance}
         alwaysOneSet={alwaysOneSet}

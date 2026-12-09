@@ -31,12 +31,14 @@ export const OnboardingModals: React.FC = () => {
     await saveSetting('display_rpe', isAdvanced ? '1' : '0');
     await saveSetting('display_stance', isAdvanced ? '1' : '0');
     await saveSetting('display_1rm', isAdvanced ? '1' : '0');
+    await saveSetting('display_1rm_percent', isAdvanced ? '1' : '0');
     await saveSetting('display_volume', isAdvanced ? '1' : '0');
 
     useSettingsStore.getState().setDisplayFields({
       showRpe: isAdvanced,
       showStance: isAdvanced,
       show1RM: isAdvanced,
+      show1RMPercent: isAdvanced,
       showVolume: isAdvanced,
     });
 

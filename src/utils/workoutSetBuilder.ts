@@ -1,5 +1,6 @@
 import { SetRecord } from '../store/workoutStore';
 import { isTreadmillExercise } from './exerciseUtils';
+import { normalizeStanceKey, resolveWeightFrom1RMPercent } from './oneRmUtils';
 import { isAutoWarmupWeight, resolveWarmupThreshold } from './warmupUtils';
 
 export interface AddExercisePayload {
@@ -14,13 +15,16 @@ export interface AddExercisePayload {
   muscle_group?: string;
   routineSets?: any[];
   weight_step?: number;
+  weight_mode?: 'weight' | 'percent';
   max_1rm?: number | null;
+  max_1rm_by_stance?: Record<string, number>;
   warmup_threshold_percent?: number | null;
 }
 
 export interface WarmupBuildConfig {
   warmupEnabled: boolean;
   globalThresholdPercent: number;
+  bodyWeight?: number | null;
 }
 
 const normalizeStance = (val?: string | null): string | null => {
@@ -69,14 +73,26 @@ export const buildInitialSetsForExercise = (
         }
       }
       const routineStance = normalizeStance(rs.stance) ?? normalizeStance(rs.variation);
+      let resolvedWeight: number | null = rs.weight ?? null;
+      if (exercise.weight_mode === 'percent') {
+        const stanceKey = normalizeStanceKey(rs.stance, rs.variation);
+        const stanceMax1RM = exercise.max_1rm_by_stance?.[stanceKey] ?? null;
+        resolvedWeight = resolveWeightFrom1RMPercent(
+          rs.weight_percent,
+          stanceMax1RM,
+          exercise.weight_step,
+          exercise.equipment,
+          warmupConfig?.bodyWeight ?? null
+        );
+      }
       const explicitRoutineWarmup = Boolean(rs.is_warmup);
       const isWarmup = warmupEnabled
-        ? explicitRoutineWarmup || computeAutoWarmup(rs.weight ?? prev?.weight)
+        ? explicitRoutineWarmup || computeAutoWarmup(resolvedWeight ?? prev?.weight)
         : false;
       return {
         id: generateTempId(),
         set_number: rs.set_number || (idx + 1),
-        weight: rs.weight,
+        weight: resolvedWeight,
         reps: rs.reps,
         rpe: rs.rpe,
         speed: rs.speed ?? null,

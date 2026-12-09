@@ -10,6 +10,12 @@ import { translateStance } from '../../src/i18n';
 import { TimerButton } from './TimerButton';
 import { CompactSwipeableInput } from './CompactSwipeableInput';
 import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
+import {
+  calculatePercentOf1RM,
+  hasEnteredWeightForPercent,
+  isPercent1RMEligibleExercise,
+  normalizeStanceKey,
+} from '../../src/utils/oneRmUtils';
 import { getDisplaySetLabel } from '../../src/utils/warmupUtils';
 import {
   calculateRemainingSeconds,
@@ -34,6 +40,7 @@ interface SetInputRowProps {
   setStanceModalTarget: (val: { type: 'set'; exId: string; setId?: string; currentValue: string | null } | null) => void;
   setStanceModalVisible: (visible: boolean) => void;
   displayFields: any;
+  bodyWeight?: number | null;
 }
 
 const RowDeleteActionLeft = ({ drag, onPress }: { drag: SharedValue<number>; onPress: () => void }) => {
@@ -79,7 +86,8 @@ export function SetInputRow({
   startTime,
   setStanceModalTarget,
   setStanceModalVisible,
-  displayFields
+  displayFields,
+  bodyWeight = null
 }: SetInputRowProps) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -309,6 +317,15 @@ export function SetInputRow({
   const displaySetLabel = getDisplaySetLabel(ex.sets, idx, Boolean(warmupEnabled && !isTreadmill && !isAerobic));
 
   const currentRM = calculateRM(set.weight, set.reps);
+  const show1RMPercent =
+    displayFields?.show1RMPercent !== false &&
+    isPercent1RMEligibleExercise(ex.name, ex.muscle_group);
+  const weightEntered = hasEnteredWeightForPercent(set.weight, ex.equipment);
+  const stanceKey = normalizeStanceKey(set.stance, set.variation);
+  const stanceMax1RM = ex.max_1rm_by_stance?.[stanceKey] ?? null;
+  const weightPercent = show1RMPercent && weightEntered
+    ? calculatePercentOf1RM(set.weight, stanceMax1RM, ex.equipment, bodyWeight)
+    : null;
   const varKey = set.stance || set.variation || 'default';
   const prMapForVar = ex.personalRecords ? ex.personalRecords[varKey] : null;
   const isPR = !isWarmup && !!(set.weight != null && set.reps != null && set.reps > 0 && set.weight >= 0 && 
@@ -668,40 +685,55 @@ export function SetInputRow({
               <View style={[styles.input, styles.inputReadOnly, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }]}>
                 <Text style={[styles.inputReadOnlyText, { color: colors.textMuted }]}>{t('equipment.自重')}</Text>
               </View>
-            ) : set.is_completed ? (
-              <View style={[styles.input, styles.inputReadOnly]}>
-                <Text style={[styles.inputReadOnlyText, { color: colors.text }]}>{localWeight || (set.prev_weight ? String(set.prev_weight) : '-')}</Text>
-              </View>
             ) : (
-              <CompactSwipeableInput 
-                panGestureRef={weightPanRef}
-                style={[styles.input, { color: colors.text }]} 
-                keyboardType="decimal-pad" 
-                step={ex.weight_step ?? 2.5}
-                placeholder={set.prev_weight ? String(set.prev_weight) : "-"} 
-                placeholderTextColor="rgba(255,255,255,0.2)"
-                value={localWeight}
-                selection={localWeight === '' ? (weightSel ?? { start: 0, end: 0 }) : weightSel}
-                onSelectionChange={() => {}}
-                onChangeText={handleWeightChange}
-                selectTextOnFocus={true}
-                onFocus={() => {
-                  setActiveSetForCalc({ exId: ex.id, setId: set.id });
-                  originalWeightRef.current = localWeight;
-                  if (localWeight === '') setWeightSel({ start: 0, end: 0 });
-                }}
-                onBlur={() => {
-                  setWeightSel(undefined);
-                  const trimmed = localWeight.trim();
-                  if (trimmed === '' || trimmed === '.' || trimmed === ',') {
-                    const restored = originalWeightRef.current;
-                    setLocalWeight(restored);
-                    updateSet(ex.id, set.id, { weight: safeParseFloat(restored) });
-                  }
-                }}
-                returnKeyType="next"
-                onSubmitEditing={() => repsInputRef.current?.focus()}
-              />
+              <View style={styles.weightCol}>
+                {set.is_completed ? (
+                  <View style={[styles.input, styles.weightColInput, styles.inputReadOnly]}>
+                    <Text style={[styles.inputReadOnlyText, { color: colors.text }]}>{localWeight || (set.prev_weight ? String(set.prev_weight) : '-')}</Text>
+                  </View>
+                ) : (
+                  <CompactSwipeableInput 
+                    panGestureRef={weightPanRef}
+                    style={[styles.input, styles.weightColInput, { color: colors.text }]} 
+                    keyboardType="decimal-pad" 
+                    step={ex.weight_step ?? 2.5}
+                    placeholder={set.prev_weight ? String(set.prev_weight) : "-"} 
+                    placeholderTextColor="rgba(255,255,255,0.2)"
+                    value={localWeight}
+                    selection={localWeight === '' ? (weightSel ?? { start: 0, end: 0 }) : weightSel}
+                    onSelectionChange={() => {}}
+                    onChangeText={handleWeightChange}
+                    selectTextOnFocus={true}
+                    onFocus={() => {
+                      setActiveSetForCalc({ exId: ex.id, setId: set.id });
+                      originalWeightRef.current = localWeight;
+                      if (localWeight === '') setWeightSel({ start: 0, end: 0 });
+                    }}
+                    onBlur={() => {
+                      setWeightSel(undefined);
+                      const trimmed = localWeight.trim();
+                      if (trimmed === '' || trimmed === '.' || trimmed === ',') {
+                        const restored = originalWeightRef.current;
+                        setLocalWeight(restored);
+                        updateSet(ex.id, set.id, { weight: safeParseFloat(restored) });
+                      }
+                    }}
+                    returnKeyType="next"
+                    onSubmitEditing={() => repsInputRef.current?.focus()}
+                  />
+                )}
+                {show1RMPercent && weightEntered && (
+                  <Text
+                    style={[
+                      styles.weightPercentText,
+                      { color: weightPercent !== null ? colors.primary : colors.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {weightPercent !== null ? `${weightPercent}%` : '-%'}
+                  </Text>
+                )}
+              </View>
             )}
 
             {/* Reps Column */}
@@ -1139,6 +1171,22 @@ const styles = StyleSheet.create({
   },
   inputReadOnly: { opacity: 0.7, justifyContent: 'center', alignItems: 'center' },
   inputReadOnlyText: { fontSize: 15, textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false },
+  weightCol: {
+    width: 60,
+    marginHorizontal: 2,
+    alignItems: 'center',
+  },
+  weightColInput: {
+    width: '100%',
+    marginHorizontal: 0,
+  },
+  weightPercentText: {
+    fontSize: 10,
+    fontWeight: '600',
+    lineHeight: 12,
+    marginTop: 2,
+    textAlign: 'center',
+  },
   timeInputBtn: {
     width: 68,
     height: 30,

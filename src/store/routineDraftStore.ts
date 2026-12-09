@@ -1,9 +1,15 @@
 import { create } from 'zustand';
+import {
+  calculatePercentOf1RM,
+  normalizeStanceKey,
+  resolveWeightFrom1RMPercent,
+} from '../utils/oneRmUtils';
 
 export interface DraftExerciseSet {
   id: string;
   set_number: number;
   weight: number | null;
+  weight_percent?: number | null;
   reps: number | null;
   rpe: number | null;
   speed?: number | null;
@@ -25,6 +31,7 @@ export interface DraftExercise {
   equipment?: string;
   muscle_group?: string;
   weight_step?: number;
+  weight_mode?: 'weight' | 'percent';
   sets: DraftExerciseSet[];
 }
 
@@ -37,6 +44,15 @@ export interface RoutineDraftState {
   addDraftExercise: (exercise: { id: number; name: string; is_unilateral?: number; equipment?: string; muscle_group?: string; weight_step?: number; default_stance?: string | null; default_variation?: string | null }) => void;
   removeDraftExercise: (index: number) => void;
   moveDraftExercise: (fromIndex: number, toIndex: number) => void;
+  setDraftExerciseWeightMode: (
+    exerciseIndex: number,
+    mode: 'weight' | 'percent',
+    max1rmByStance?: Record<string, number>,
+    bodyWeight?: number | null
+  ) => void;
+  syncDraftExercisesMeta: (
+    metaMap: Record<number, { equipment?: string; muscle_group?: string; weight_step?: number }>
+  ) => void;
   addDraftSet: (exerciseIndex: number) => void;
   removeDraftSet: (exerciseIndex: number, setIndex: number) => void;
   updateDraftSet: (exerciseIndex: number, setIndex: number, changes: Partial<DraftExerciseSet>) => void;
@@ -55,6 +71,7 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
       id: Math.random().toString(36).substring(7),
       set_number: 1,
       weight: null,
+      weight_percent: null,
       reps: null,
       rpe: null,
       speed: null,
@@ -71,6 +88,7 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
       equipment: exercise.equipment,
       muscle_group: exercise.muscle_group,
       weight_step: exercise.weight_step,
+      weight_mode: 'weight',
       sets: [defaultSet]
     };
     return {
@@ -101,6 +119,56 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
       draftRoutine: { ...state.draftRoutine, exercises: nextExercises }
     };
   }),
+  setDraftExerciseWeightMode: (exerciseIndex, mode, max1rmByStance, bodyWeight) => set((state) => {
+    const nextExercises = state.draftRoutine.exercises.map((ex, idx) => {
+      if (idx !== exerciseIndex) return ex;
+      const nextSets = ex.sets.map((s) => {
+        const stanceKey = normalizeStanceKey(s.stance, s.variation);
+        const stance1RM = max1rmByStance?.[stanceKey] ?? null;
+        if (mode === 'percent' && s.weight_percent == null && s.weight != null) {
+          const pct = calculatePercentOf1RM(s.weight, stance1RM, ex.equipment, bodyWeight);
+          return pct !== null ? { ...s, weight_percent: pct } : s;
+        }
+        if (mode === 'weight' && s.weight == null && s.weight_percent != null) {
+          const w = resolveWeightFrom1RMPercent(
+            s.weight_percent,
+            stance1RM,
+            ex.weight_step,
+            ex.equipment,
+            bodyWeight
+          );
+          return w !== null ? { ...s, weight: w } : s;
+        }
+        return s;
+      });
+      return { ...ex, weight_mode: mode, sets: nextSets };
+    });
+    return {
+      draftRoutine: { ...state.draftRoutine, exercises: nextExercises }
+    };
+  }),
+  syncDraftExercisesMeta: (metaMap) => set((state) => {
+    let changed = false;
+    const nextExercises = state.draftRoutine.exercises.map((ex) => {
+      const meta = metaMap[ex.id];
+      if (!meta) return ex;
+      if (
+        ex.equipment === meta.equipment &&
+        ex.muscle_group === meta.muscle_group &&
+        ex.weight_step === meta.weight_step
+      ) {
+        return ex;
+      }
+      changed = true;
+      return {
+        ...ex,
+        equipment: meta.equipment ?? ex.equipment,
+        muscle_group: meta.muscle_group ?? ex.muscle_group,
+        weight_step: meta.weight_step ?? ex.weight_step,
+      };
+    });
+    return changed ? { draftRoutine: { ...state.draftRoutine, exercises: nextExercises } } : state;
+  }),
   addDraftSet: (exerciseIndex) => set((state) => {
     const nextExercises = state.draftRoutine.exercises.map((ex, idx) => {
       if (idx === exerciseIndex) {
@@ -110,6 +178,7 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
           id: Math.random().toString(36).substring(7),
           set_number: nextNum,
           weight: lastSet ? lastSet.weight : null,
+          weight_percent: lastSet ? (lastSet.weight_percent ?? null) : null,
           reps: lastSet ? lastSet.reps : null,
           rpe: lastSet ? lastSet.rpe : null,
           speed: lastSet ? (lastSet.speed ?? null) : null,
@@ -164,6 +233,7 @@ export const useRoutineDraftStore = create<RoutineDraftState>((set) => ({
       title,
       exercises: exercises.map((ex: DraftExercise) => ({
         ...ex,
+        weight_mode: ex.weight_mode === 'percent' ? 'percent' : 'weight',
         uid: ex.uid || generateDraftUid(),
       })),
     }

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../src/theme';
 import { useWorkoutStore } from '../../src/store/workoutStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
-import { getRoutines, getPreviousWorkoutSets, getPersonalRecords, getExerciseMax1RM } from '../../src/db/database';
+import { getRoutines, getPreviousWorkoutSets, getPersonalRecords, getExerciseMax1RM, getExerciseMax1RMByStanceMap } from '../../src/db/database';
 import { translateExercise } from '../../src/i18n';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import { useFeatureSwipe } from '../../src/hooks/useFeatureSwipe';
@@ -102,6 +102,11 @@ export default function WorkoutHomeScreen() {
           endWorkout();
         }
         startWorkout(routine.title);
+        const bodyWeight = useSettingsStore.getState().settings.bodyWeight ?? null;
+        const stance1rmMap = await getExerciseMax1RMByStanceMap(
+          routine.exercises.map((ex: any) => ex.id),
+          bodyWeight
+        );
         for (const ex of routine.exercises) {
           const [prevSets, personalRecords, max1RM] = await Promise.all([
             getPreviousWorkoutSets(ex.id),
@@ -119,8 +124,10 @@ export default function WorkoutHomeScreen() {
             default_variation: ex.default_variation,
             default_stance: ex.default_stance,
             weight_step: ex.weight_step,
+            weight_mode: ex.weight_mode,
             rest_seconds: ex.rest_seconds,
             max_1rm: max1RM,
+            max_1rm_by_stance: stance1rmMap[ex.id] || {},
             warmup_threshold_percent: ex.warmup_threshold_percent ?? null,
             routineSets: ex.sets,
           }, alwaysOneSet);

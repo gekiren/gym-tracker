@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-export const DATABASE_VERSION = 16;
+export const DATABASE_VERSION = 17;
 
 export interface Migration {
   version: number;
@@ -329,6 +329,13 @@ export const MIGRATIONS: Migration[] = [
       await safeAddColumn(db, 'workout_sets', 'is_warmup', 'INTEGER DEFAULT 0');
       await safeAddColumn(db, 'routine_sets', 'is_warmup', 'INTEGER DEFAULT 0');
       await safeAddColumn(db, 'exercises', 'warmup_threshold_percent', 'REAL');
+    },
+  },
+  {
+    version: 17,
+    up: async (db) => {
+      await safeAddColumn(db, 'routine_exercises', 'weight_mode', "TEXT DEFAULT 'weight'");
+      await safeAddColumn(db, 'routine_sets', 'weight_percent', 'REAL');
     },
   },
 ];

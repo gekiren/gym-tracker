@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, SharedValue } from 'react-native-reanimat
 import { useEffect, useState, useCallback } from 'react';
 import { router, useLocalSearchParams, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getDB, addCustomExercise, getPreviousWorkoutSets, getPersonalRecords, getExerciseMax1RM, getFavoriteIds, toggleFavorite, deleteExercise, saveSetting, getCustomExercisesCount } from '../src/db/database';
+import { getDB, addCustomExercise, getPreviousWorkoutSets, getPersonalRecords, getExerciseMax1RM, getExerciseMax1RMByStance, getFavoriteIds, toggleFavorite, deleteExercise, saveSetting, getCustomExercisesCount } from '../src/db/database';
 import { useAppTheme } from '../src/theme';
 import { useWorkoutStore } from '../src/store/workoutStore';
 import { useSettingsStore } from '../src/store/settingsStore';
@@ -130,14 +130,16 @@ export default function SelectExerciseScreen() {
       return;
     }
     try {
-      const [prevSets, personalRecords, max1RM] = await Promise.all([
+      const bodyWeight = settings.bodyWeight ?? null;
+      const [prevSets, personalRecords, max1RM, max1rmByStance] = await Promise.all([
         getPreviousWorkoutSets(ex.id),
         getPersonalRecords(ex.id),
         getExerciseMax1RM(ex.id),
+        getExerciseMax1RMByStance(ex.id, bodyWeight),
       ]);
-      addExercise({ id: ex.id, name: ex.name, previousSets: prevSets, personalRecords, is_unilateral: ex.is_unilateral, default_variation: ex.default_variation, default_stance: ex.default_stance, equipment: ex.equipment, muscle_group: ex.muscle_group, rest_seconds: ex.rest_seconds, max_1rm: max1RM, warmup_threshold_percent: ex.warmup_threshold_percent ?? null }, alwaysOneSet);
+      addExercise({ id: ex.id, name: ex.name, previousSets: prevSets, personalRecords, is_unilateral: ex.is_unilateral, default_variation: ex.default_variation, default_stance: ex.default_stance, equipment: ex.equipment, muscle_group: ex.muscle_group, weight_step: ex.weight_step, rest_seconds: ex.rest_seconds, max_1rm: max1RM, max_1rm_by_stance: max1rmByStance, warmup_threshold_percent: ex.warmup_threshold_percent ?? null }, alwaysOneSet);
     } catch (e) {
-      addExercise({ id: ex.id, name: ex.name, is_unilateral: ex.is_unilateral, default_variation: ex.default_variation, default_stance: ex.default_stance, equipment: ex.equipment, muscle_group: ex.muscle_group, rest_seconds: ex.rest_seconds, warmup_threshold_percent: ex.warmup_threshold_percent ?? null }, alwaysOneSet);
+      addExercise({ id: ex.id, name: ex.name, is_unilateral: ex.is_unilateral, default_variation: ex.default_variation, default_stance: ex.default_stance, equipment: ex.equipment, muscle_group: ex.muscle_group, weight_step: ex.weight_step, rest_seconds: ex.rest_seconds, warmup_threshold_percent: ex.warmup_threshold_percent ?? null }, alwaysOneSet);
     }
     router.back();
   };

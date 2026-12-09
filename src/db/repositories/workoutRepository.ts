@@ -11,6 +11,7 @@ import { translateExercise } from '../../i18n';
 import { WorkoutExercise, WorkoutRow, WorkoutExerciseRow, WorkoutSetRow, WorkoutSet, WorkoutWithStats, FullWorkoutData } from '../types';
 import { isTreadmillExercise } from '../../utils/exerciseUtils';
 import { calculateEffective1RM, calculateRM, calculateWorkoutPRStats, RawWorkoutSetRow, roundVolume, WorkoutPRStat } from '../../utils/workoutStats';
+import { calculateSingleSet1RM, normalizeStanceKey } from '../../utils/oneRmUtils';
 
 export const saveWorkout = async (
   title: string,
@@ -493,6 +494,70 @@ export const getExerciseMax1RM = async (exerciseId: number): Promise<number | nu
   return row?.max_1rm && row.max_1rm > 0 ? row.max_1rm : null;
 };
 
+/**
+ * 複数種目について、スタンス別の過去最大推定1RM（整数丸め・自重体重加算対応）を一括取得する。
+ * 該当スタンスに過去記録がない場合はフォールバックせずキーを含めない。
+ */
+export const getExerciseMax1RMByStanceMap = async (
+  exerciseIds: number[],
+  bodyWeight?: number | null
+): Promise<Record<number, Record<string, number>>> => {
+  const uniqueIds = Array.from(new Set(exerciseIds.filter(id => Number.isFinite(id) && id > 0)));
+  if (uniqueIds.length === 0) return {};
+
+  const conn = getDB();
+  const placeholders = uniqueIds.map(() => '?').join(',');
+  const rows = await conn.getAllAsync<{
+    exercise_id: number;
+    equipment: string | null;
+    weight: number | null;
+    reps: number | null;
+    stance: string | null;
+    variation: string | null;
+  }>(`
+    SELECT
+      we.exercise_id,
+      e.equipment,
+      ws.weight,
+      ws.reps,
+      ws.stance,
+      ws.variation
+    FROM workout_sets ws
+    JOIN workout_exercises we ON ws.workout_exercise_id = we.id
+    JOIN exercises e ON we.exercise_id = e.id
+    WHERE we.exercise_id IN (${placeholders})
+      AND ws.is_completed = 1
+      AND COALESCE(ws.is_warmup, 0) = 0
+      AND ws.reps IS NOT NULL
+      AND ws.reps > 0
+  `, uniqueIds);
+
+  const result: Record<number, Record<string, number>> = {};
+  for (const row of rows) {
+    const rm = calculateSingleSet1RM(row.weight, row.reps, row.equipment, bodyWeight);
+    if (rm === null || rm <= 0) continue;
+
+    const stanceKey = normalizeStanceKey(row.stance, row.variation);
+    if (!result[row.exercise_id]) {
+      result[row.exercise_id] = {};
+    }
+    const prev = result[row.exercise_id][stanceKey] ?? 0;
+    if (rm > prev) {
+      result[row.exercise_id][stanceKey] = rm;
+    }
+  }
+
+  return result;
+};
+
+export const getExerciseMax1RMByStance = async (
+  exerciseId: number,
+  bodyWeight?: number | null
+): Promise<Record<string, number>> => {
+  const map = await getExerciseMax1RMByStanceMap([exerciseId], bodyWeight);
+  return map[exerciseId] || {};
+};
+
 export const getPersonalRecords = async (exerciseId: number) => {
   const conn = getDB();
   const rows = await conn.getAllAsync<{ reps: number; max_weight: number; variation: string | null }>(`
@@ -534,7 +599,7 @@ export const loadFullWorkoutData = async (
   if (!workoutRow) return null;
 
   const exercisesRows = await db.getAllAsync<WorkoutExerciseRow>(
-    'SELECT we.id as workout_exercise_id, e.id as exercise_id, e.name as exercise_name, e.weight_step, we.notes FROM workout_exercises we JOIN exercises e ON we.exercise_id = e.id WHERE we.workout_id = ? ORDER BY we.sort_order',
+    'SELECT we.id as workout_exercise_id, e.id as exercise_id, e.name as exercise_name, e.equipment, e.muscle_group, e.weight_step, we.notes FROM workout_exercises we JOIN exercises e ON we.exercise_id = e.id WHERE we.workout_id = ? ORDER BY we.sort_order',
     [workoutId]
   );
   
@@ -581,6 +646,8 @@ export const loadFullWorkoutData = async (
         workout_exercise_id: ex.workout_exercise_id,
         exercise_id: ex.exercise_id,
         exercise_name: ex.exercise_name,
+        equipment: ex.equipment,
+        muscle_group: ex.muscle_group,
         weight_step: ex.weight_step,
         notes: ex.notes,
         sets: sets
