@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView, TextInput, Alert, Modal, Vibration } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView, TextInput, Alert, Modal, Vibration, Keyboard } from 'react-native';
 import { useEffect, useState, useCallback } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -79,6 +79,16 @@ export default function BuildRoutineScreen() {
     useSettingsStore.getState().removeCustomStance(val);
     await saveSetting('custom_stances', JSON.stringify(next));
   }, [customStances]);
+
+  const handleOpenExerciseHistory = useCallback((exerciseId: unknown) => {
+    const targetId = Number(exerciseId);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      console.warn('Cannot navigate to exercise details: invalid exercise id', exerciseId);
+      return;
+    }
+    Keyboard.dismiss();
+    router.push({ pathname: '/exercise/[id]', params: { id: String(targetId), _t: Date.now() } } as any);
+  }, []);
 
   const handleRestrictedFeatureAlert = () => {
     Alert.alert(
@@ -386,7 +396,23 @@ export default function BuildRoutineScreen() {
                   <View style={[styles.badge, { backgroundColor: colors.primary }]}>
                     <Text style={styles.badgeText}>{exIdx + 1}</Text>
                   </View>
-                  <Text style={[styles.exerciseName, { color: colors.text }]}>{translateExercise(ex.name)}</Text>
+                  <TouchableOpacity
+                    style={styles.exerciseNameBtn}
+                    onPress={() => handleOpenExerciseHistory(ex.id)}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${translateExercise(ex.name)} ${t('ui.exercise_detail.title')}`}
+                  >
+                    <Text style={[styles.exerciseName, { color: colors.primary }]}>
+                      {translateExercise(ex.name)}
+                    </Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color={colors.primary}
+                      style={styles.exerciseNameChevron}
+                    />
+                  </TouchableOpacity>
                   <TouchableOpacity onPress={() => removeDraftExercise(exIdx)} style={styles.removeExerciseBtn}>
                     <Ionicons name="trash-outline" size={20} color={colors.danger} />
                   </TouchableOpacity>
@@ -546,7 +572,9 @@ const styles = StyleSheet.create({
   exerciseCardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   badge: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   badgeText: { color: '#ffffff', fontWeight: 'bold', fontSize: 14 },
-  exerciseName: { flex: 1, fontSize: 16, fontWeight: '500' },
+  exerciseNameBtn: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', marginRight: 8 },
+  exerciseName: { flexShrink: 1, fontSize: 16, fontWeight: '600' },
+  exerciseNameChevron: { marginLeft: 4, flexShrink: 0 },
   removeExerciseBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
   setsContainer: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)', paddingTop: 12 },
   setsHeaderRow: { flexDirection: 'row', marginBottom: 6, paddingHorizontal: 4 },
