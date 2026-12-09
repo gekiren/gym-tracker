@@ -585,19 +585,19 @@ export default function BuildRoutineScreen() {
                   )}
 
                   <View style={styles.setsHeaderRow}>
-                    <Text style={[styles.setsHeaderTh, { width: 28, color: colors.textMuted }]}>{t('ui.build_routine.set_label')}</Text>
-                    <Text style={[styles.setsHeaderTh, { width: 74, color: colors.textMuted }]}>{t('ui.active_workout.stance_label')}</Text>
-                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]}>
+                    <Text style={[styles.setsHeaderTh, { width: 34, color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{t('ui.build_routine.set_label')}</Text>
+                    <Text style={[styles.setsHeaderTh, { width: 74, color: colors.textMuted }]} numberOfLines={1}>{t('ui.active_workout.stance_label')}</Text>
+                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                       {isTreadmill
                         ? (t('ui.build_routine.speed_placeholder') || '速度 (km/h)')
                         : weightMode === 'percent'
                         ? (t('ui.build_routine.percent_placeholder') || '1RM%')
                         : `${t('ui.build_routine.weight_placeholder')} (${ex.equipment === '自重' ? `+${weightUnit}` : weightUnit})`}
                     </Text>
-                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]}>
+                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]} numberOfLines={1}>
                       {isTreadmill ? (t('ui.build_routine.incline_placeholder') || '傾斜 (%)') : t('ui.build_routine.reps_placeholder')}
                     </Text>
-                    <Text style={[styles.setsHeaderTh, { width: 48, color: colors.textMuted }]}>{t('ui.active_workout.header_rpe')}</Text>
+                    <Text style={[styles.setsHeaderTh, { width: 48, color: colors.textMuted }]} numberOfLines={1}>{t('ui.active_workout.header_rpe')}</Text>
                     <Text style={[styles.setsHeaderTh, { width: 30 }]}></Text>
                   </View>
 
@@ -763,8 +763,8 @@ const styles = StyleSheet.create({
   weightModeSegment: { flexDirection: 'row', borderRadius: 8, borderWidth: 1, padding: 2, gap: 2 },
   weightModeOption: { minWidth: 52, minHeight: 28, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
   weightModeOptionText: { fontSize: 12, fontWeight: '700' },
-  setsHeaderRow: { flexDirection: 'row', marginBottom: 6, paddingHorizontal: 4 },
-  setsHeaderTh: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  setsHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, paddingHorizontal: 4 },
+  setsHeaderTh: { fontSize: 11, lineHeight: 15, fontWeight: '600', textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false },
   setRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, paddingHorizontal: 4 },
   setNumberText: { fontSize: 14, fontWeight: '600' },
   stanceBtn: { width: 74, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
@@ -1037,7 +1037,7 @@ function RoutineSetRow({
         } : undefined}
         delayLongPress={350}
         style={{
-          width: 28,
+          width: 34,
           height: 38,
           alignItems: 'center',
           justifyContent: 'center',

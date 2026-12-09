@@ -41,6 +41,7 @@ interface SetInputRowProps {
   setStanceModalVisible: (visible: boolean) => void;
   displayFields: any;
   bodyWeight?: number | null;
+  weightUnit?: string;
 }
 
 const RowDeleteActionLeft = ({ drag, onPress }: { drag: SharedValue<number>; onPress: () => void }) => {
@@ -87,7 +88,8 @@ export function SetInputRow({
   setStanceModalTarget,
   setStanceModalVisible,
   displayFields,
-  bodyWeight = null
+  bodyWeight = null,
+  weightUnit = 'kg'
 }: SetInputRowProps) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -401,7 +403,7 @@ export function SetInputRow({
             } : undefined}
             delayLongPress={350}
             style={{
-              width: isTreadmill ? 40 : (isAerobic ? 44 : 32),
+              width: isTreadmill ? 40 : (isAerobic ? 44 : 34),
               minHeight: 34,
               alignItems: 'center',
               justifyContent: 'center',
@@ -942,29 +944,35 @@ export function SetInputRow({
                   </View>
                 )}
 
-                {/* 下段: %1RM ＋ 1RM ＋ セットタイム */}
+                {/* 下段: %1RM：1RM重量 ＋ セットタイム */}
                 {((show1RMPercent && weightEntered) || (displayFields?.show1RM !== false && currentRM != null) || !!timeTakenStr) && (
                   <View style={styles.metaRow}>
-                    <View style={[styles.metaLeftCol, styles.metaLeftInlineRow]}>
-                      {show1RMPercent && weightEntered && (
+                    <View style={styles.metaLeftCol}>
+                      {((show1RMPercent && weightEntered) || (displayFields?.show1RM !== false && currentRM != null)) && (
                         <Text
-                          style={[
-                            styles.stackPercentText,
-                            { color: weightPercent !== null ? colors.primary : colors.textMuted },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {weightPercent !== null ? `${weightPercent}%` : '-%'}
-                        </Text>
-                      )}
-                      {displayFields?.show1RM !== false && currentRM != null && (
-                        <Text
-                          style={[styles.stackRmText, { flexShrink: 1 }]}
+                          style={[styles.stackRmCombinedText, { color: colors.textMuted }]}
                           numberOfLines={1}
                           adjustsFontSizeToFit
                           minimumFontScale={0.7}
                         >
-                          1RM:{ex.equipment === '自重' ? `BW+${currentRM}` : currentRM}
+                          {show1RMPercent && weightEntered && (
+                            <Text
+                              style={[
+                                styles.stackPercentText,
+                                { color: weightPercent !== null ? colors.primary : colors.textMuted },
+                              ]}
+                            >
+                              {weightPercent !== null ? `${weightPercent}%` : '-%'}
+                            </Text>
+                          )}
+                          {show1RMPercent && weightEntered && displayFields?.show1RM !== false && currentRM != null && (
+                            <Text style={{ color: colors.textMuted }}>:</Text>
+                          )}
+                          {displayFields?.show1RM !== false && currentRM != null && (
+                            <Text style={styles.stackRmText}>
+                              {ex.equipment === '自重' ? `BW+${currentRM}${weightUnit}` : `${currentRM}${weightUnit}`}
+                            </Text>
+                          )}
                         </Text>
                       )}
                     </View>
@@ -1277,11 +1285,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'center',
   },
-  metaLeftInlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
   metaTimeCol: {
     width: 42,
     paddingLeft: 2,
@@ -1292,6 +1295,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500',
     lineHeight: 13,
+    maxWidth: '100%',
+  },
+  stackRmCombinedText: {
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 14,
     maxWidth: '100%',
   },
   stackPercentText: {
