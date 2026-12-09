@@ -26,6 +26,14 @@ describe('withAndroidMusicSync Config Plugin', () => {
           { $: { 'android:name': 'com.antigravity.musicplayer.ACTION_REMOTE_COMMAND' } },
         ],
       },
+      {
+        action: [
+          { $: { 'android:name': 'android.intent.action.VIEW' } },
+        ],
+        data: [
+          { $: { 'android:scheme': 'antigravitymusic' } },
+        ],
+      },
     ]);
   });
 
@@ -49,7 +57,7 @@ describe('withAndroidMusicSync Config Plugin', () => {
       { $: { 'android:name': 'com.google.android.apps.healthdata' } },
       { $: { 'android:name': 'com.antigravity.musicplayer' } },
     ]);
-    expect(queries[0].intent).toHaveLength(1);
+    expect(queries[0].intent).toHaveLength(2);
   });
 
   test('is strictly idempotent when applied multiple times', () => {
@@ -65,6 +73,14 @@ describe('withAndroidMusicSync Config Plugin', () => {
                     { $: { 'android:name': 'com.antigravity.musicplayer.ACTION_REMOTE_COMMAND' } },
                   ],
                 },
+                {
+                  action: [
+                    { $: { 'android:name': 'android.intent.action.VIEW' } },
+                  ],
+                  data: [
+                    { $: { 'android:scheme': 'antigravitymusic' } },
+                  ],
+                },
               ],
             },
           ],
@@ -78,6 +94,37 @@ describe('withAndroidMusicSync Config Plugin', () => {
 
     expect(queries).toHaveLength(1);
     expect(queries[0].package).toHaveLength(1);
-    expect(queries[0].intent).toHaveLength(1);
+    expect(queries[0].intent).toHaveLength(2);
+  });
+
+  test('adds antigravitymusic VIEW query while keeping other VIEW schemes intact', () => {
+    const config = {
+      modResults: {
+        manifest: {
+          queries: [
+            {
+              intent: [
+                {
+                  action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+                  data: [{ $: { 'android:scheme': 'https' } }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    const result = withAndroidMusicSync(config);
+    const queries = result.modResults.manifest.queries;
+
+    expect(queries[0].intent).toHaveLength(3);
+    expect(
+      queries[0].intent.some(
+        (item) =>
+          item.action?.[0]?.$?.['android:name'] === 'android.intent.action.VIEW' &&
+          item.data?.[0]?.$?.['android:scheme'] === 'antigravitymusic'
+      )
+    ).toBe(true);
   });
 });

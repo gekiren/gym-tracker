@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -45,21 +47,25 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
   const isSyncing = useMusicSyncStore((state) => state.isSyncing);
   const isSendingCommand = useMusicSyncStore((state) => state.isSendingCommand);
   const lastSyncReason = useMusicSyncStore((state) => state.lastSyncReason);
+  const nowPlaying = useMusicSyncStore((state) => state.nowPlaying);
 
   const syncPlaylists = useMusicSyncStore((state) => state.syncPlaylists);
   const selectPlaylist = useMusicSyncStore((state) => state.selectPlaylist);
   const toggleShuffle = useMusicSyncStore((state) => state.toggleShuffle);
   const playSelectedPlaylist = useMusicSyncStore((state) => state.playSelectedPlaylist);
   const sendControlCommand = useMusicSyncStore((state) => state.sendControlCommand);
+  const refreshPlaybackState = useMusicSyncStore((state) => state.refreshPlaybackState);
 
   const bridgeAvailable = visible ? isMusicBridgeAvailable() : true;
   const playerInstalled = visible && bridgeAvailable ? isMusicPlayerInstalled() : true;
+  const hasActiveTrack = Boolean(nowPlaying?.hasTrack && nowPlaying.title);
 
   useEffect(() => {
     if (visible) {
       syncPlaylists(false).catch(() => {});
+      refreshPlaybackState().catch(() => {});
     }
-  }, [visible, syncPlaylists]);
+  }, [visible, syncPlaylists, refreshPlaybackState]);
 
   const handleControlPress = useCallback(
     async (command: Exclude<MusicRemoteCommand, 'play_playlist'>) => {
@@ -85,6 +91,23 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
       onClose();
     }
   }, [isSendingCommand, playSelectedPlaylist, t, onClose]);
+
+  const handleOpenMusicApp = useCallback(
+    async (playlistId?: string) => {
+      const url = playlistId
+        ? `antigravitymusic://playlists?id=${encodeURIComponent(playlistId)}`
+        : 'antigravitymusic://playlists';
+      try {
+        await Linking.openURL(url);
+      } catch {
+        Alert.alert(
+          t('ui.music_sync.alert_deeplink_error_title'),
+          t('ui.music_sync.alert_deeplink_error_body')
+        );
+      }
+    },
+    [t]
+  );
 
   const selectedDisplayName = resolvePlaylistDisplayName(
     selectedPlaylistId,
@@ -191,6 +214,66 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
               <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
                 {t('ui.music_sync.controls_label')}
               </Text>
+              <View
+                style={[
+                  styles.nowPlayingBox,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                {hasActiveTrack ? (
+                  <>
+                    <View style={styles.nowPlayingBadgeRow}>
+                      <View
+                        style={[
+                          styles.statusBadge,
+                          {
+                            backgroundColor: nowPlaying?.isPlaying
+                              ? 'rgba(76, 217, 100, 0.16)'
+                              : 'rgba(136, 136, 136, 0.16)',
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={nowPlaying?.isPlaying ? 'musical-note' : 'pause-circle-outline'}
+                          size={12}
+                          color={nowPlaying?.isPlaying ? colors.success : colors.textMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.statusBadgeText,
+                            { color: nowPlaying?.isPlaying ? colors.success : colors.textMuted },
+                          ]}
+                        >
+                          {nowPlaying?.isPlaying
+                            ? t('ui.music_sync.now_playing_label')
+                            : t('ui.music_sync.paused_label')}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.nowPlayingTitle, { color: colors.text }]} numberOfLines={1}>
+                      {nowPlaying!.title}
+                    </Text>
+                    {Boolean(nowPlaying?.artist) && (
+                      <Text
+                        style={[styles.nowPlayingArtist, { color: colors.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {nowPlaying!.artist}
+                      </Text>
+                    )}
+                  </>
+                ) : (
+                  <View style={styles.noTrackRow}>
+                    <Ionicons name="disc-outline" size={16} color={colors.textMuted} />
+                    <Text
+                      style={[styles.noTrackText, { color: colors.textMuted }]}
+                      numberOfLines={1}
+                    >
+                      {t('ui.music_sync.no_track_playing')}
+                    </Text>
+                  </View>
+                )}
+              </View>
               <View style={styles.controlsRow}>
                 <TouchableOpacity
                   onPress={() => handleControlPress('previous')}
@@ -275,18 +358,35 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
             {/* プレイリスト一覧 */}
             <View style={styles.listSection}>
               <View style={styles.listHeaderRow}>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
-                  {t('ui.music_sync.playlists_section')}
-                </Text>
-                {isSyncing ? (
-                  <Text style={[styles.syncStatusText, { color: colors.primary }]}>
-                    {t('ui.music_sync.syncing')}
+                <View style={styles.listHeaderLeft}>
+                  <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+                    {t('ui.music_sync.playlists_section')}
                   </Text>
-                ) : formattedSyncTime ? (
-                  <Text style={[styles.syncStatusText, { color: colors.textMuted }]}>
-                    {t('ui.music_sync.last_synced_at', { time: formattedSyncTime })}
+                  {isSyncing ? (
+                    <Text style={[styles.syncStatusText, { color: colors.primary }]}>
+                      {t('ui.music_sync.syncing')}
+                    </Text>
+                  ) : formattedSyncTime ? (
+                    <Text style={[styles.syncStatusText, { color: colors.textMuted }]}>
+                      {t('ui.music_sync.last_synced_at', { time: formattedSyncTime })}
+                    </Text>
+                  ) : null}
+                </View>
+                <TouchableOpacity
+                  onPress={() => handleOpenMusicApp()}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 4 }}
+                  accessibilityRole="button"
+                  style={[
+                    styles.openAppBtn,
+                    { backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
+                >
+                  <Ionicons name="open-outline" size={14} color={colors.primary} />
+                  <Text style={[styles.openAppBtnText, { color: colors.primary }]} numberOfLines={1}>
+                    {t('ui.music_sync.open_music_app')}
                   </Text>
-                ) : null}
+                </TouchableOpacity>
               </View>
 
               {playlists.map((item) => {
@@ -298,10 +398,8 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
                     : t('ui.music_sync.track_count_unknown');
 
                 return (
-                  <TouchableOpacity
+                  <View
                     key={item.id}
-                    onPress={() => handleSelectPlaylist(item)}
-                    activeOpacity={0.75}
                     style={[
                       styles.playlistItem,
                       {
@@ -310,31 +408,49 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
                       },
                     ]}
                   >
-                    <View style={styles.playlistItemLeft}>
-                      <Ionicons
-                        name={getPlaylistIcon(item.type)}
-                        size={18}
-                        color={isSelected ? colors.primary : colors.textMuted}
-                      />
-                      <Text
-                        style={[
-                          styles.playlistItemName,
-                          { color: colors.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {displayLabel}
-                      </Text>
-                    </View>
-                    <View style={styles.playlistItemRight}>
-                      <Text style={[styles.trackCountText, { color: colors.textMuted }]}>
-                        {countLabel}
-                      </Text>
-                      {isSelected && (
-                        <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
-                      )}
-                    </View>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleSelectPlaylist(item)}
+                      activeOpacity={0.75}
+                      style={styles.playlistSelectTouchable}
+                    >
+                      <View style={styles.playlistItemLeft}>
+                        <Ionicons
+                          name={getPlaylistIcon(item.type)}
+                          size={18}
+                          color={isSelected ? colors.primary : colors.textMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.playlistItemName,
+                            { color: colors.text },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {displayLabel}
+                        </Text>
+                      </View>
+                      <View style={styles.playlistItemRight}>
+                        <Text style={[styles.trackCountText, { color: colors.textMuted }]}>
+                          {countLabel}
+                        </Text>
+                        {isSelected && (
+                          <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleOpenMusicApp(item.id)}
+                      activeOpacity={0.75}
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('ui.music_sync.open_playlist_in_app_a11y', {
+                        name: displayLabel,
+                      })}
+                      style={[styles.openPlaylistIconBtn, { borderColor: colors.border }]}
+                    >
+                      <Ionicons name="open-outline" size={16} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
                 );
               })}
 
@@ -458,6 +574,45 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  nowPlayingBox: {
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  nowPlayingBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  nowPlayingTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  nowPlayingArtist: {
+    fontSize: 12,
+  },
+  noTrackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  noTrackText: {
+    fontSize: 12,
+    flex: 1,
+  },
   controlsRow: {
     flexDirection: 'row',
     gap: 8,
@@ -518,6 +673,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  listHeaderLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  openAppBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  openAppBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   syncStatusText: {
     fontSize: 11,
@@ -527,12 +701,28 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 10,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  playlistSelectTouchable: {
+    flex: 1,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
+  },
+  openPlaylistIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   playlistItemLeft: {
     flexDirection: 'row',

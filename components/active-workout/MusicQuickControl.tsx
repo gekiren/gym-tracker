@@ -13,6 +13,7 @@ import { useAppTheme } from '../../src/theme';
 import { useMusicSyncStore } from '../../src/store/musicSyncStore';
 import { resolvePlaylistDisplayName } from '../../src/services/musicSyncService';
 import { handleMusicCommandFeedback } from './musicCommandFeedback';
+import { MarqueeText } from './MarqueeText';
 
 interface MusicQuickControlProps {
   onOpenModal: () => void;
@@ -27,23 +28,31 @@ export const MusicQuickControl: React.FC<MusicQuickControlProps> = React.memo(
     const selectedPlaylistName = useMusicSyncStore((state) => state.selectedPlaylistName);
     const shuffle = useMusicSyncStore((state) => state.shuffle);
     const isSendingCommand = useMusicSyncStore((state) => state.isSendingCommand);
-    const playSelectedPlaylist = useMusicSyncStore((state) => state.playSelectedPlaylist);
+    const nowPlaying = useMusicSyncStore((state) => state.nowPlaying);
+    const handleQuickButtonPress = useMusicSyncStore((state) => state.handleQuickButtonPress);
 
+    const hasActiveTrack = Boolean(nowPlaying?.hasTrack && nowPlaying.title);
     const displayName = resolvePlaylistDisplayName(
       selectedPlaylistId,
       selectedPlaylistName,
       t
     );
 
-    const handleQuickPlay = useCallback(async () => {
+    const handleQuickPress = useCallback(async () => {
       if (isSendingCommand) return;
-      const result = await playSelectedPlaylist();
+      const result = await handleQuickButtonPress();
       handleMusicCommandFeedback(result, t);
-    }, [isSendingCommand, playSelectedPlaylist, t]);
+    }, [isSendingCommand, handleQuickButtonPress, t]);
 
     if (Platform.OS !== 'android') {
       return null;
     }
+
+    const leftIconName = hasActiveTrack
+      ? nowPlaying?.isPlaying
+        ? 'pause'
+        : 'play'
+      : 'musical-notes';
 
     return (
       <View
@@ -56,35 +65,49 @@ export const MusicQuickControl: React.FC<MusicQuickControlProps> = React.memo(
         ]}
       >
         <TouchableOpacity
-          onPress={handleQuickPlay}
+          onPress={handleQuickPress}
           onLongPress={onOpenModal}
           delayLongPress={350}
           disabled={isSendingCommand}
           activeOpacity={0.75}
           hitSlop={{ top: 4, bottom: 4, left: 4, right: 0 }}
           accessibilityRole="button"
-          accessibilityLabel={t('ui.music_sync.quick_play_a11y')}
+          accessibilityLabel={
+            hasActiveTrack
+              ? t('ui.music_sync.quick_toggle_a11y')
+              : t('ui.music_sync.quick_play_a11y')
+          }
           style={styles.playSegment}
         >
           {isSendingCommand ? (
             <ActivityIndicator size="small" color={colors.primary} style={styles.loader} />
           ) : (
-            <Ionicons name="musical-notes" size={16} color={colors.primary} />
+            <Ionicons name={leftIconName} size={16} color={colors.primary} />
           )}
-          <Text
-            style={[styles.playlistLabel, { color: colors.text }]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {displayName}
-          </Text>
-          {shuffle && (
-            <Ionicons
-              name="shuffle"
-              size={14}
-              color={colors.primary}
-              style={styles.shuffleIcon}
+          {hasActiveTrack ? (
+            <MarqueeText
+              text={nowPlaying!.title}
+              style={[styles.trackLabel, { color: colors.text }]}
+              containerStyle={styles.marqueeContainer}
             />
+          ) : (
+            <>
+              <Text
+                style={[styles.playlistLabel, { color: colors.text }]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {displayName}
+              </Text>
+              {shuffle && (
+                <Ionicons
+                  name="shuffle"
+                  size={14}
+                  color={colors.primary}
+                  style={styles.shuffleIcon}
+                />
+              )}
+            </>
           )}
         </TouchableOpacity>
 
@@ -130,6 +153,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     maxWidth: 108,
+  },
+  marqueeContainer: {
+    maxWidth: 112,
+  },
+  trackLabel: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   shuffleIcon: {
     marginLeft: 2,

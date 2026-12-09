@@ -860,7 +860,15 @@
       "alert_unavailable_title": "ネイティブ更新が必要",
       "alert_unavailable_body": "この機能を利用するには、音楽連携モジュールを含む最新のAndroidビルドをインストールしてください。",
       "alert_error_title": "再生コマンドエラー",
-      "alert_error_body": "音楽プレイヤーへのコマンド送信に失敗しました。"
+      "alert_error_body": "音楽プレイヤーへのコマンド送信に失敗しました。",
+      "quick_toggle_a11y": "再生 / 一時停止を切り替え",
+      "now_playing_label": "再生中",
+      "paused_label": "一時停止中",
+      "no_track_playing": "停止中 / 未再生",
+      "open_music_app": "音楽アプリで開く",
+      "open_playlist_in_app_a11y": "「{{name}}」を音楽アプリで開く",
+      "alert_deeplink_error_title": "音楽アプリを開けませんでした",
+      "alert_deeplink_error_body": "音楽プレイヤーアプリ（v2対応版）がインストールされているか確認してください。"
     }
   },
   "exercises": {
