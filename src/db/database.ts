@@ -157,6 +157,7 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       routine_id INTEGER NOT NULL,
       exercise_id INTEGER NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
+      weight_mode TEXT DEFAULT 'weight',
       FOREIGN KEY(routine_id) REFERENCES routines(id) ON DELETE CASCADE,
       FOREIGN KEY(exercise_id) REFERENCES exercises(id) ON DELETE CASCADE
     );
@@ -167,6 +168,7 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       set_number INTEGER NOT NULL,
       reps INTEGER,
       weight REAL,
+      weight_percent REAL,
       rpe REAL,
       is_warmup INTEGER DEFAULT 0,
       speed REAL,

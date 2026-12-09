@@ -90,4 +90,37 @@ describe('useRoutineDraftStore', () => {
     expect(after).toBe(before);
     expect(after.map((e) => e.id)).toEqual([1, 2]);
   });
+
+  it('toggles weight_mode and auto-fills weight_percent / weight using stance 1RM', () => {
+    useRoutineDraftStore.getState().setDraftRoutine('Bench', [
+      {
+        id: 1,
+        name: 'ベンチプレス',
+        equipment: 'バーベル',
+        weight_step: 2.5,
+        weight_mode: 'weight',
+        sets: [
+          { id: 's1', set_number: 1, weight: 80, weight_percent: null, reps: 5, rpe: 8, stance: null, variation: null },
+          { id: 's2', set_number: 2, weight: 90, weight_percent: null, reps: 3, rpe: 9, stance: 'ワイド', variation: 'ワイド' },
+        ],
+      },
+    ]);
+
+    const stance1rmMap = { default: 100, ワイド: 120 };
+    useRoutineDraftStore.getState().setDraftExerciseWeightMode(0, 'percent', stance1rmMap, 70);
+
+    let ex = useRoutineDraftStore.getState().draftRoutine.exercises[0];
+    expect(ex.weight_mode).toBe('percent');
+    expect(ex.sets[0].weight_percent).toBe(80);
+    expect(ex.sets[1].weight_percent).toBe(75);
+
+    // Update set 1 weight_percent and toggle back after clearing weight
+    useRoutineDraftStore.getState().updateDraftSet(0, 0, { weight: null, weight_percent: 82 });
+    useRoutineDraftStore.getState().setDraftExerciseWeightMode(0, 'weight', stance1rmMap, 70);
+
+    ex = useRoutineDraftStore.getState().draftRoutine.exercises[0];
+    expect(ex.weight_mode).toBe('weight');
+    // 100 * 82% = 82 -> nearest 2.5 step is 82.5
+    expect(ex.sets[0].weight).toBe(82.5);
+  });
 });

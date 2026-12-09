@@ -39,6 +39,7 @@ export interface ApplicationSettings {
   displayFields: {
     showRpe: boolean;
     show1RM: boolean;
+    show1RMPercent: boolean;
     showVolume: boolean;
     showStance: boolean;
   };
@@ -121,7 +122,7 @@ export interface SettingsState {
   loadCustomStances: (stances: string[]) => void;
   addCustomStance: (stance: string) => void;
   removeCustomStance: (stance: string) => void;
-  setDisplayFields: (fields: Partial<{ showRpe: boolean; show1RM: boolean; showVolume: boolean; showStance: boolean }>) => void;
+  setDisplayFields: (fields: Partial<{ showRpe: boolean; show1RM: boolean; show1RMPercent: boolean; showVolume: boolean; showStance: boolean }>) => void;
   setCrashConsent: (consent: 'agreed' | 'declined' | 'unset') => void;
   setAiCompanionMemory: (memory: string) => Promise<void>;
   setLastExerciseChartMetric: (metric: ExerciseChartMetric) => void;
@@ -150,6 +151,7 @@ export const initialSettings: ApplicationSettings = {
   displayFields: {
     showRpe: true,
     show1RM: true,
+    show1RMPercent: true,
     showVolume: true,
     showStance: true,
   },

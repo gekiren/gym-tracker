@@ -369,7 +369,10 @@
       "modal_select_routine": "コピー元のルーティンを選択",
       "modal_select_workout": "コピー元のワークアウトを選択",
       "move_up": "上に移動",
-      "move_down": "下に移動"
+      "move_down": "下に移動",
+      "weight_mode_label": "重量指定",
+      "weight_mode_percent": "%1RM",
+      "percent_placeholder": "1RM%"
     },
     "exercise_library": {
       "title": "種目辞典",
@@ -453,6 +456,8 @@
       "display_rpe_desc": "セットの主観的な辛さを10段階で記録する列を表示します。",
       "display_1rm": "1RM推定値",
       "display_1rm_desc": "入力した重量・回数から推定最大重量(1RM)をセット行に表示します。",
+      "display_1rm_percent": "1RM比（%）表示",
+      "display_1rm_percent_desc": "入力した重量が過去最大1RM（スタンス別）の何%かをセット行に表示します。",
       "display_volume": "セット合計ボリューム",
       "display_volume_desc": "種目ごとの完了セットの総ボリューム(重量×回数)を表示します。",
       "display_stance": "スタンス・バリエーション",

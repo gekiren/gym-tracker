@@ -7,11 +7,12 @@ import type { AddSetStanceMode } from '../../src/store/settingsStore';
 interface DisplayFieldsSectionProps {
   showRpe: boolean;
   show1RM: boolean;
+  show1RMPercent: boolean;
   showVolume: boolean;
   showStance: boolean;
   alwaysOneSet: boolean;
   addSetStanceMode: AddSetStanceMode;
-  onToggleDisplayField: (field: 'showRpe' | 'show1RM' | 'showVolume' | 'showStance', val: boolean) => void;
+  onToggleDisplayField: (field: 'showRpe' | 'show1RM' | 'show1RMPercent' | 'showVolume' | 'showStance', val: boolean) => void;
   onUpdateAlwaysOneSet: (val: boolean) => void;
   onUpdateAddSetStanceMode: (mode: AddSetStanceMode) => void;
   t: (key: string, options?: any) => string;
@@ -20,6 +21,7 @@ interface DisplayFieldsSectionProps {
 export const DisplayFieldsSection: React.FC<DisplayFieldsSectionProps> = ({
   showRpe,
   show1RM,
+  show1RMPercent,
   showVolume,
   showStance,
   alwaysOneSet,
@@ -60,6 +62,18 @@ export const DisplayFieldsSection: React.FC<DisplayFieldsSectionProps> = ({
           <Switch
             value={show1RM}
             onValueChange={(v) => onToggleDisplayField('show1RM', v)}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={'#fff'}
+          />
+        </View>
+        <View style={styles.settingRow}>
+          <View style={{ flex: 1, paddingRight: 16 }}>
+            <Text style={styles.settingLabel}>{t('ui.profile.display_1rm_percent')}</Text>
+            <Text style={styles.settingDesc}>{t('ui.profile.display_1rm_percent_desc')}</Text>
+          </View>
+          <Switch
+            value={show1RMPercent}
+            onValueChange={(v) => onToggleDisplayField('show1RMPercent', v)}
             trackColor={{ false: colors.border, true: colors.primary }}
             thumbColor={'#fff'}
           />

@@ -28,6 +28,7 @@ export interface RoutineSet {
   set_number: number;
   reps: number | null;
   weight: number | null;
+  weight_percent?: number | null;
   rpe: number | null;
   is_warmup?: boolean | number;
   speed?: number | null;
@@ -49,6 +50,7 @@ export interface RoutineExercise {
   weight_step?: number;
   rest_seconds?: number | null;
   warmup_threshold_percent?: number | null;
+  weight_mode?: 'weight' | 'percent';
   sets: RoutineSet[];
 }
 
@@ -83,6 +85,8 @@ export interface WorkoutExerciseRow {
   workout_exercise_id: number;
   exercise_id: number;
   exercise_name: string;
+  equipment?: string;
+  muscle_group?: string;
   weight_step?: number;
   notes: string | null;
 }
@@ -172,6 +176,8 @@ export interface FullWorkoutExercise {
   workout_exercise_id: number;
   exercise_id: number;
   exercise_name: string;
+  equipment?: string;
+  muscle_group?: string;
   weight_step?: number;
   notes: string | null;
   sets: FullWorkoutExerciseSet[];

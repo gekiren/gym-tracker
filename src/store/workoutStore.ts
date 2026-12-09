@@ -53,6 +53,7 @@ export type ActiveExercise = {
   weight_step?: number;
   rest_seconds?: number | null;
   max_1rm?: number | null;
+  max_1rm_by_stance?: Record<string, number>;
   warmup_threshold_percent?: number | null;
 };
 
@@ -97,7 +98,7 @@ interface WorkoutState {
   updateExerciseDefaultStance: (exerciseId: string | number, stance: string | null) => void;
   updateExerciseWarmupThreshold: (exerciseId: string | number, warmupThresholdPercent: number | null) => void;
   endWorkout: () => void;
-  addExercise: (exercise: { id: number; name: string; previousSets?: Omit<WorkoutSet, 'id' | 'is_completed'>[]; personalRecords?: Record<string, Record<number, number>>; is_unilateral?: number; default_variation?: string | null; default_stance?: string | null; equipment?: string; muscle_group?: string; routineSets?: Omit<WorkoutSet, 'id' | 'is_completed'>[]; weight_step?: number; rest_seconds?: number | null; max_1rm?: number | null; warmup_threshold_percent?: number | null; }, alwaysOneSet?: boolean) => void;
+  addExercise: (exercise: { id: number; name: string; previousSets?: Omit<WorkoutSet, 'id' | 'is_completed'>[]; personalRecords?: Record<string, Record<number, number>>; is_unilateral?: number; default_variation?: string | null; default_stance?: string | null; equipment?: string; muscle_group?: string; routineSets?: Omit<WorkoutSet, 'id' | 'is_completed'>[]; weight_step?: number; weight_mode?: 'weight' | 'percent'; rest_seconds?: number | null; max_1rm?: number | null; max_1rm_by_stance?: Record<string, number>; warmup_threshold_percent?: number | null; }, alwaysOneSet?: boolean) => void;
   removeExercise: (exerciseId: string) => void;
   addSet: (exerciseId: string, stanceMode?: AddSetStanceMode) => void;
   removeSet: (exerciseId: string, setId: string) => void;
@@ -222,6 +223,7 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
     const initialSets = buildInitialSetsForExercise(exercise, alwaysOneSet, {
       warmupEnabled: !!appSettings.warmupEnabled,
       globalThresholdPercent: appSettings.warmupThresholdPercent ?? 60,
+      bodyWeight: appSettings.bodyWeight ?? null,
     });
     const normalizedDefault =
       normalizeStance(exercise.default_stance) ??
@@ -245,6 +247,7 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
           weight_step: exercise.weight_step ?? 2.5,
           rest_seconds: exercise.rest_seconds ?? null,
           max_1rm: exercise.max_1rm ?? null,
+          max_1rm_by_stance: exercise.max_1rm_by_stance ?? {},
           warmup_threshold_percent: exercise.warmup_threshold_percent ?? null,
         }
       ]

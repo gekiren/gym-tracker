@@ -1,17 +1,24 @@
 import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView as RNScrollView, TextInput, Alert, Modal, Vibration, Keyboard, Platform, UIManager, LayoutAnimation } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { router, Stack, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAppTheme } from '../src/theme';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useRoutineDraftStore } from '../src/store/routineDraftStore';
-import { addRoutine, updateRoutine, getRoutines, loadFullWorkoutData, getDB, saveSetting } from '../src/db/database';
+import { addRoutine, updateRoutine, getRoutines, loadFullWorkoutData, getDB, saveSetting, getExerciseMax1RMByStanceMap } from '../src/db/database';
 import { useTranslation } from 'react-i18next';
 import { translateExercise, translateStance } from '../src/i18n';
 import { useShallow } from 'zustand/react/shallow';
 import { isTreadmillExercise } from '../src/utils/exerciseUtils';
+import {
+  calculatePercentOf1RM,
+  hasEnteredWeightForPercent,
+  isPercent1RMEligibleExercise,
+  normalizeStanceKey,
+  resolveWeightFrom1RMPercent,
+} from '../src/utils/oneRmUtils';
 import { getDisplaySetLabel } from '../src/utils/warmupUtils';
 import { StanceModal } from '../components/active-workout/StanceModal';
 import { KeyboardAvoidingWrapper } from '../components/active-workout/KeyboardAvoidingWrapper';
@@ -29,12 +36,15 @@ export default function BuildRoutineScreen() {
   const isEditMode = routineId !== undefined;
   const { 
     draftRoutine, updateDraftTitle, removeDraftExercise, moveDraftExercise,
+    setDraftExerciseWeightMode, syncDraftExercisesMeta,
     addDraftSet, removeDraftSet, updateDraftSet, setDraftRoutine, clearDraft
   } = useRoutineDraftStore(useShallow(state => ({
     draftRoutine: state.draftRoutine,
     updateDraftTitle: state.updateDraftTitle,
     removeDraftExercise: state.removeDraftExercise,
     moveDraftExercise: state.moveDraftExercise,
+    setDraftExerciseWeightMode: state.setDraftExerciseWeightMode,
+    syncDraftExercisesMeta: state.syncDraftExercisesMeta,
     addDraftSet: state.addDraftSet,
     removeDraftSet: state.removeDraftSet,
     updateDraftSet: state.updateDraftSet,
@@ -48,8 +58,11 @@ export default function BuildRoutineScreen() {
   const isEarly = useSettingsStore(state => state.settings.isEarlyAdopter);
   const customStances = useSettingsStore(state => state.settings.customStances);
   const warmupEnabled = useSettingsStore(state => state.settings.warmupEnabled);
+  const weightUnit = useSettingsStore(state => state.settings.weightUnit);
+  const bodyWeight = useSettingsStore(state => state.settings.bodyWeight);
   const isBasic = !isPremium && !isEarly;
   const presetStances = customStances || [];
+  const [stance1rmMap, setStance1rmMap] = useState<Record<number, Record<string, number>>>({});
 
   const [stanceModalVisible, setStanceModalVisible] = useState(false);
   const [stanceModalTarget, setStanceModalTarget] = useState<{
@@ -147,6 +160,50 @@ export default function BuildRoutineScreen() {
     fetchRoutinesAndHistory();
   }, [routineId]);
 
+  const draftExerciseIdsKey = useMemo(
+    () => Array.from(new Set(draftRoutine.exercises.map((e: any) => e.id).filter((id: number) => Number.isFinite(id) && id > 0))).sort((a, b) => a - b).join(','),
+    [draftRoutine.exercises]
+  );
+
+  const refreshExerciseMetadataAnd1RM = useCallback(async () => {
+    const ids = draftExerciseIdsKey
+      ? draftExerciseIdsKey.split(',').map(Number).filter(id => Number.isFinite(id) && id > 0)
+      : [];
+    if (ids.length === 0) {
+      setStance1rmMap({});
+      return;
+    }
+    try {
+      const db = getDB();
+      const placeholders = ids.map(() => '?').join(',');
+      const [rmMap, metaRows] = await Promise.all([
+        getExerciseMax1RMByStanceMap(ids, bodyWeight),
+        db.getAllAsync<{ id: number; equipment: string; muscle_group: string; weight_step: number }>(
+          `SELECT id, equipment, muscle_group, weight_step FROM exercises WHERE id IN (${placeholders})`,
+          ids
+        ),
+      ]);
+      setStance1rmMap(rmMap);
+      const metaMap: Record<number, { equipment?: string; muscle_group?: string; weight_step?: number }> = {};
+      for (const row of metaRows) {
+        metaMap[row.id] = {
+          equipment: row.equipment,
+          muscle_group: row.muscle_group,
+          weight_step: row.weight_step,
+        };
+      }
+      syncDraftExercisesMeta(metaMap);
+    } catch (e) {
+      console.warn('Failed to refresh exercise 1RM map for routine', e);
+    }
+  }, [draftExerciseIdsKey, bodyWeight, syncDraftExercisesMeta]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshExerciseMetadataAnd1RM();
+    }, [refreshExerciseMetadataAnd1RM])
+  );
+
   const fetchRoutinesAndHistory = async () => {
     try {
       const routinesData = await getRoutines();
@@ -162,10 +219,12 @@ export default function BuildRoutineScreen() {
             equipment: ex.equipment,
             muscle_group: ex.muscle_group,
             weight_step: ex.weight_step,
+            weight_mode: ex.weight_mode === 'percent' ? 'percent' : 'weight',
             sets: ex.sets.map((s: any) => ({
               id: Math.random().toString(36).substring(7),
               set_number: s.set_number,
               weight: s.weight,
+              weight_percent: s.weight_percent ?? null,
               reps: s.reps,
               rpe: s.rpe,
               speed: s.speed ?? null,
@@ -201,10 +260,12 @@ export default function BuildRoutineScreen() {
       equipment: ex.equipment,
       muscle_group: ex.muscle_group,
       weight_step: ex.weight_step,
+      weight_mode: ex.weight_mode === 'percent' ? 'percent' : 'weight',
       sets: ex.sets.map((s: any) => ({
         id: Math.random().toString(36).substring(7),
         set_number: s.set_number,
         weight: s.weight,
+        weight_percent: s.weight_percent ?? null,
         reps: s.reps,
         rpe: s.rpe,
         speed: s.speed ?? null,
@@ -236,6 +297,7 @@ export default function BuildRoutineScreen() {
               id: Math.random().toString(36).substring(7),
               set_number: s.set_number,
               weight: s.weight,
+              weight_percent: null,
               reps: s.reps,
               rpe: s.rpe,
               is_warmup: Boolean(s.is_warmup),
@@ -252,7 +314,10 @@ export default function BuildRoutineScreen() {
         return {
           id: ex.exercise_id,
           name: ex.exercise_name,
+          equipment: ex.equipment,
+          muscle_group: ex.muscle_group,
           weight_step: ex.weight_step,
+          weight_mode: 'weight',
           sets: uniqueSets
         };
       });
@@ -468,17 +533,71 @@ export default function BuildRoutineScreen() {
                 </View>
 
                 {/* セットの一覧 */}
+                {(() => {
+                  const isTreadmill = isTreadmillExercise(ex.name);
+                  const isEligible1RM = isPercent1RMEligibleExercise(ex.name, ex.muscle_group);
+                  const weightMode: 'weight' | 'percent' = isEligible1RM && ex.weight_mode === 'percent' ? 'percent' : 'weight';
+                  const exStance1rmMap = stance1rmMap[ex.id] || {};
+                  return (
                 <View style={styles.setsContainer}>
+                  {isEligible1RM && (
+                    <View style={styles.weightModeBar}>
+                      <Text style={[styles.weightModeLabel, { color: colors.textMuted }]}>
+                        {t('ui.build_routine.weight_mode_label') || '重量指定'}
+                      </Text>
+                      <View style={[styles.weightModeSegment, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                        <TouchableOpacity
+                          style={[
+                            styles.weightModeOption,
+                            weightMode === 'weight' && { backgroundColor: colors.primary },
+                          ]}
+                          onPress={() => setDraftExerciseWeightMode(exIdx, 'weight', exStance1rmMap, bodyWeight)}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[
+                              styles.weightModeOptionText,
+                              { color: weightMode === 'weight' ? '#ffffff' : colors.textMuted },
+                            ]}
+                          >
+                            {ex.equipment === '自重' ? `+${weightUnit}` : weightUnit}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.weightModeOption,
+                            weightMode === 'percent' && { backgroundColor: colors.primary },
+                          ]}
+                          onPress={() => setDraftExerciseWeightMode(exIdx, 'percent', exStance1rmMap, bodyWeight)}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[
+                              styles.weightModeOptionText,
+                              { color: weightMode === 'percent' ? '#ffffff' : colors.textMuted },
+                            ]}
+                          >
+                            {t('ui.build_routine.weight_mode_percent') || '%1RM'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
                   <View style={styles.setsHeaderRow}>
-                    <Text style={[styles.setsHeaderTh, { width: 28, color: colors.textMuted }]}>{t('ui.build_routine.set_label')}</Text>
-                    <Text style={[styles.setsHeaderTh, { width: 74, color: colors.textMuted }]}>{t('ui.active_workout.stance_label')}</Text>
-                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]}>
-                      {isTreadmillExercise(ex.name) ? (t('ui.build_routine.speed_placeholder') || '速度 (km/h)') : t('ui.build_routine.weight_placeholder')}
+                    <Text style={[styles.setsHeaderTh, { width: 34, color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{t('ui.build_routine.set_label')}</Text>
+                    <Text style={[styles.setsHeaderTh, { width: 74, color: colors.textMuted }]} numberOfLines={1}>{t('ui.active_workout.stance_label')}</Text>
+                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {isTreadmill
+                        ? (t('ui.build_routine.speed_placeholder') || '速度 (km/h)')
+                        : weightMode === 'percent'
+                        ? (t('ui.build_routine.percent_placeholder') || '1RM%')
+                        : `${t('ui.build_routine.weight_placeholder')} (${ex.equipment === '自重' ? `+${weightUnit}` : weightUnit})`}
                     </Text>
-                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]}>
-                      {isTreadmillExercise(ex.name) ? (t('ui.build_routine.incline_placeholder') || '傾斜 (%)') : t('ui.build_routine.reps_placeholder')}
+                    <Text style={[styles.setsHeaderTh, { flex: 1, color: colors.textMuted }]} numberOfLines={1}>
+                      {isTreadmill ? (t('ui.build_routine.incline_placeholder') || '傾斜 (%)') : t('ui.build_routine.reps_placeholder')}
                     </Text>
-                    <Text style={[styles.setsHeaderTh, { width: 48, color: colors.textMuted }]}>{t('ui.active_workout.header_rpe')}</Text>
+                    <Text style={[styles.setsHeaderTh, { width: 48, color: colors.textMuted }]} numberOfLines={1}>{t('ui.active_workout.header_rpe')}</Text>
                     <Text style={[styles.setsHeaderTh, { width: 30 }]}></Text>
                   </View>
 
@@ -490,8 +609,14 @@ export default function BuildRoutineScreen() {
                       set={set}
                       sets={ex.sets}
                       warmupEnabled={!!warmupEnabled}
-                      isTreadmill={isTreadmillExercise(ex.name)}
+                      isTreadmill={isTreadmill}
+                      isEligible1RM={isEligible1RM}
+                      weightMode={weightMode}
                       weightStep={ex.weight_step}
+                      equipment={ex.equipment}
+                      weightUnit={weightUnit}
+                      bodyWeight={bodyWeight}
+                      stance1rmMap={exStance1rmMap}
                       updateDraftSet={updateDraftSet}
                       removeDraftSet={removeDraftSet}
                       onOpenStanceModal={handleOpenStanceModal}
@@ -507,6 +632,8 @@ export default function BuildRoutineScreen() {
                     <Text style={[styles.addSetRowBtnText, { color: colors.primary }]}>{t('ui.build_routine.add_set_label')}</Text>
                   </TouchableOpacity>
                 </View>
+                  );
+                })()}
               </View>
             ))}
           </>
@@ -631,13 +758,21 @@ const styles = StyleSheet.create({
   reorderBtnDisabled: { opacity: 0.25 },
   removeExerciseBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
   setsContainer: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)', paddingTop: 12 },
-  setsHeaderRow: { flexDirection: 'row', marginBottom: 6, paddingHorizontal: 4 },
-  setsHeaderTh: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  setRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, paddingHorizontal: 4 },
+  weightModeBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 4 },
+  weightModeLabel: { fontSize: 12, fontWeight: '600' },
+  weightModeSegment: { flexDirection: 'row', borderRadius: 8, borderWidth: 1, padding: 2, gap: 2 },
+  weightModeOption: { minWidth: 52, minHeight: 28, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
+  weightModeOptionText: { fontSize: 12, fontWeight: '700' },
+  setsHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, paddingHorizontal: 4 },
+  setsHeaderTh: { fontSize: 11, lineHeight: 15, fontWeight: '600', textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false },
+  setRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, paddingHorizontal: 4 },
   setNumberText: { fontSize: 14, fontWeight: '600' },
-  stanceBtn: { width: 74, minHeight: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
+  stanceBtn: { width: 74, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   stanceBtnText: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  weightCol: { flex: 1, marginHorizontal: 2, alignItems: 'center' },
+  weightSubText: { fontSize: 11, fontWeight: '600', lineHeight: 14, marginTop: 2, textAlign: 'center' },
   setInput: { flex: 1, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingVertical: 0, paddingHorizontal: 4, textAlign: 'center', fontSize: 15, fontWeight: '600' },
+  setInputInCol: { width: '100%', height: 38, borderRadius: 8, borderWidth: 1, paddingVertical: 0, paddingHorizontal: 4, textAlign: 'center', fontSize: 15, fontWeight: '600' },
   rpeInput: { width: 48, height: 38, marginHorizontal: 2, borderRadius: 8, borderWidth: 1, paddingVertical: 0, paddingHorizontal: 4, textAlign: 'center', fontSize: 15, fontWeight: '600' },
   deleteSetBtn: { width: 30, height: 38, alignItems: 'center', justifyContent: 'center' },
   addSetRowBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8, minHeight: 44, paddingVertical: 8 },
@@ -666,14 +801,39 @@ const styles = StyleSheet.create({
   modalListItemSubtext: { fontSize: 12 }
 });
 
-function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, weightStep, updateDraftSet, removeDraftSet, onOpenStanceModal, setsCount, t }: {
+function RoutineSetRow({
+  exIdx,
+  setIdx,
+  set,
+  sets,
+  warmupEnabled,
+  isTreadmill,
+  isEligible1RM,
+  weightMode,
+  weightStep,
+  equipment,
+  weightUnit,
+  bodyWeight,
+  stance1rmMap,
+  updateDraftSet,
+  removeDraftSet,
+  onOpenStanceModal,
+  setsCount,
+  t,
+}: {
   exIdx: number;
   setIdx: number;
   set: any;
   sets: any[];
   warmupEnabled: boolean;
   isTreadmill?: boolean;
+  isEligible1RM: boolean;
+  weightMode: 'weight' | 'percent';
   weightStep?: number;
+  equipment?: string;
+  weightUnit: string;
+  bodyWeight?: number | null;
+  stance1rmMap: Record<string, number>;
   updateDraftSet: (exIdx: number, setIdx: number, changes: any) => void;
   removeDraftSet: (exIdx: number, setIdx: number) => void;
   onOpenStanceModal: (exIdx: number, setIdx: number, currentValue: string | null) => void;
@@ -682,16 +842,19 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
 }) {
   const { colors } = useAppTheme();
   const [localWeight, setLocalWeight] = useState(set.weight !== null ? String(set.weight) : '');
+  const [localPercent, setLocalPercent] = useState(set.weight_percent != null ? String(set.weight_percent) : '');
   const [localReps, setLocalReps] = useState(set.reps !== null ? String(set.reps) : '');
   const [localSpeed, setLocalSpeed] = useState(set.speed != null ? String(set.speed) : '');
   const [localIncline, setLocalIncline] = useState(set.incline != null ? String(set.incline) : '');
   const [localRpe, setLocalRpe] = useState(set.rpe != null ? String(set.rpe) : '');
   const [isFocusedWeight, setIsFocusedWeight] = useState(false);
+  const [isFocusedPercent, setIsFocusedPercent] = useState(false);
   const [isFocusedReps, setIsFocusedReps] = useState(false);
   const [isFocusedSpeed, setIsFocusedSpeed] = useState(false);
   const [isFocusedIncline, setIsFocusedIncline] = useState(false);
   const [isFocusedRpe, setIsFocusedRpe] = useState(false);
   const [weightSel, setWeightSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [percentSel, setPercentSel] = useState<{ start: number; end: number } | undefined>(undefined);
   const [repsSel, setRepsSel] = useState<{ start: number; end: number } | undefined>(undefined);
   const [speedSel, setSpeedSel] = useState<{ start: number; end: number } | undefined>(undefined);
   const [inclineSel, setInclineSel] = useState<{ start: number; end: number } | undefined>(undefined);
@@ -710,6 +873,16 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
       setLocalWeight('');
     }
   }, [set.weight]);
+
+  useEffect(() => {
+    if (isFocusedPercent) return;
+    if (set.weight_percent !== null && set.weight_percent !== undefined) {
+      const currentLocalFloat = parseFloat(localPercent.replace(',', '.'));
+      if (currentLocalFloat !== set.weight_percent) setLocalPercent(String(set.weight_percent));
+    } else {
+      setLocalPercent('');
+    }
+  }, [set.weight_percent]);
 
   useEffect(() => {
     if (isFocusedReps) return;
@@ -756,6 +929,22 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
       setWeightSel(undefined);
       const parsedVal = val.replace(',', '.');
       updateDraftSet(exIdx, setIdx, { weight: parsedVal !== '' && parsedVal !== '.' ? parseFloat(parsedVal) : null });
+    }
+  };
+
+  const handlePercentChange = (val: string) => {
+    if (val === '' || /^\d{0,3}([.,]\d{0,1})?$/.test(val)) {
+      const parsedVal = val.replace(',', '.');
+      const num = parsedVal !== '' && parsedVal !== '.' ? parseFloat(parsedVal) : null;
+      if (num !== null && num > 200) {
+        setLocalPercent('200');
+        setPercentSel(undefined);
+        updateDraftSet(exIdx, setIdx, { weight_percent: 200 });
+      } else {
+        setLocalPercent(val);
+        setPercentSel(undefined);
+        updateDraftSet(exIdx, setIdx, { weight_percent: num });
+      }
     }
   };
 
@@ -815,7 +1004,7 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
   const clearTrailingSeparatorOnBlur = (
     raw: string,
     setLocal: (val: string) => void,
-    field: 'weight' | 'speed' | 'incline' | 'rpe'
+    field: 'weight' | 'weight_percent' | 'speed' | 'incline' | 'rpe'
   ) => {
     const trimmed = raw.trim();
     if (trimmed === '.' || trimmed === ',') {
@@ -825,6 +1014,16 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
   };
 
   const currentStance = set.stance || set.variation || null;
+  const stanceKey = normalizeStanceKey(set.stance, set.variation);
+  const stanceMax1RM = stance1rmMap[stanceKey] ?? null;
+  const weightEntered = hasEnteredWeightForPercent(set.weight, equipment);
+  const calculatedPercent = isEligible1RM && weightEntered
+    ? calculatePercentOf1RM(set.weight, stanceMax1RM, equipment, bodyWeight)
+    : null;
+  const percentEntered = set.weight_percent !== null && set.weight_percent !== undefined && Number.isFinite(set.weight_percent) && set.weight_percent > 0;
+  const resolvedWeightFromPercent = isEligible1RM && percentEntered
+    ? resolveWeightFrom1RMPercent(set.weight_percent, stanceMax1RM, weightStep, equipment, bodyWeight)
+    : null;
   const canToggleWarmup = warmupEnabled && !isTreadmill;
   const isWarmup = canToggleWarmup && Boolean(set.is_warmup);
   const displayLabel = getDisplaySetLabel(sets, setIdx, canToggleWarmup);
@@ -838,8 +1037,8 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
         } : undefined}
         delayLongPress={350}
         style={{
-          width: 28,
-          minHeight: 34,
+          width: 34,
+          height: 38,
           alignItems: 'center',
           justifyContent: 'center',
           borderRadius: 6,
@@ -935,31 +1134,89 @@ function RoutineSetRow({ exIdx, setIdx, set, sets, warmupEnabled, isTreadmill, w
         </>
       ) : (
         <>
-          <CompactSwipeableInput
-            style={buildSwipeInputStyle(styles.setInput, localWeight !== '')}
-            keyboardType="decimal-pad"
-            step={weightStep ?? 2.5}
-            minValue={0}
-            maxValue={999.9}
-            placeholder="—"
-            placeholderTextColor={colors.textMuted}
-            value={localWeight}
-            selection={localWeight === '' ? (weightSel ?? { start: 0, end: 0 }) : weightSel}
-            onSelectionChange={() => {}}
-            onChangeText={handleWeightChange}
-            selectTextOnFocus={true}
-            onFocus={() => {
-              setIsFocusedWeight(true);
-              if (localWeight === '') setWeightSel({ start: 0, end: 0 });
-            }}
-            onBlur={() => {
-              setIsFocusedWeight(false);
-              setWeightSel(undefined);
-              clearTrailingSeparatorOnBlur(localWeight, setLocalWeight, 'weight');
-            }}
-            returnKeyType="next"
-            onSubmitEditing={() => repsInputRef.current?.focus()}
-          />
+          <View style={styles.weightCol}>
+            {weightMode === 'percent' ? (
+              <>
+                <CompactSwipeableInput
+                  style={buildSwipeInputStyle(styles.setInputInCol, localPercent !== '')}
+                  keyboardType="decimal-pad"
+                  step={5}
+                  minValue={0}
+                  maxValue={200}
+                  placeholder="—"
+                  placeholderTextColor={colors.textMuted}
+                  value={localPercent}
+                  selection={localPercent === '' ? (percentSel ?? { start: 0, end: 0 }) : percentSel}
+                  onSelectionChange={() => {}}
+                  onChangeText={handlePercentChange}
+                  selectTextOnFocus={true}
+                  onFocus={() => {
+                    setIsFocusedPercent(true);
+                    if (localPercent === '') setPercentSel({ start: 0, end: 0 });
+                  }}
+                  onBlur={() => {
+                    setIsFocusedPercent(false);
+                    setPercentSel(undefined);
+                    clearTrailingSeparatorOnBlur(localPercent, setLocalPercent, 'weight_percent');
+                  }}
+                  returnKeyType="next"
+                  onSubmitEditing={() => repsInputRef.current?.focus()}
+                />
+                {percentEntered && (
+                  <Text
+                    style={[
+                      styles.weightSubText,
+                      { color: resolvedWeightFromPercent !== null ? colors.primary : colors.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {resolvedWeightFromPercent !== null
+                      ? `${equipment === '自重' ? `+${resolvedWeightFromPercent}` : resolvedWeightFromPercent} ${weightUnit}`
+                      : `- ${weightUnit}`}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <>
+                <CompactSwipeableInput
+                  style={buildSwipeInputStyle(styles.setInputInCol, localWeight !== '')}
+                  keyboardType="decimal-pad"
+                  step={weightStep ?? 2.5}
+                  minValue={0}
+                  maxValue={999.9}
+                  placeholder="—"
+                  placeholderTextColor={colors.textMuted}
+                  value={localWeight}
+                  selection={localWeight === '' ? (weightSel ?? { start: 0, end: 0 }) : weightSel}
+                  onSelectionChange={() => {}}
+                  onChangeText={handleWeightChange}
+                  selectTextOnFocus={true}
+                  onFocus={() => {
+                    setIsFocusedWeight(true);
+                    if (localWeight === '') setWeightSel({ start: 0, end: 0 });
+                  }}
+                  onBlur={() => {
+                    setIsFocusedWeight(false);
+                    setWeightSel(undefined);
+                    clearTrailingSeparatorOnBlur(localWeight, setLocalWeight, 'weight');
+                  }}
+                  returnKeyType="next"
+                  onSubmitEditing={() => repsInputRef.current?.focus()}
+                />
+                {isEligible1RM && weightEntered && (
+                  <Text
+                    style={[
+                      styles.weightSubText,
+                      { color: calculatedPercent !== null ? colors.primary : colors.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {calculatedPercent !== null ? `${calculatedPercent}%` : '-%'}
+                  </Text>
+                )}
+              </>
+            )}
+          </View>
 
           <CompactSwipeableInput
             inputRef={repsInputRef}

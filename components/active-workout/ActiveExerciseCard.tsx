@@ -202,7 +202,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
       {/* Table Header */}
       <View style={styles.tableHeader}>
         <Text
-          style={[styles.th, { color: colors.textMuted, width: isTreadmillExercise(ex.name) ? 40 : ex.muscle_group === '有酸素' ? 44 : 32 }]}
+          style={[styles.th, { color: colors.textMuted, width: isTreadmillExercise(ex.name) ? 40 : ex.muscle_group === '有酸素' ? 44 : 34 }]}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.8}
@@ -211,15 +211,15 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
         </Text>
         {isTreadmillExercise(ex.name) ? (
           <>
-            <Text style={[styles.th, { color: colors.textMuted, width: 54, marginHorizontal: 2 }]}>{t('ui.active_workout.header_speed')}</Text>
-            <Text style={[styles.th, { color: colors.textMuted, width: 48, marginHorizontal: 2, fontSize: 13 }]}>{t('ui.active_workout.header_incline')}</Text>
-            <Text style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'center' }]}>{t('ui.active_workout.header_time')}</Text>
+            <Text style={[styles.th, { color: colors.textMuted, width: 54, marginHorizontal: 2 }]} numberOfLines={1}>{t('ui.active_workout.header_speed')}</Text>
+            <Text style={[styles.th, { color: colors.textMuted, width: 48, marginHorizontal: 2 }]} numberOfLines={1}>{t('ui.active_workout.header_incline')}</Text>
+            <Text style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'center' }]} numberOfLines={1}>{t('ui.active_workout.header_time')}</Text>
           </>
         ) : ex.muscle_group === '有酸素' ? (
-          <Text style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'center' }]}>{t('ui.active_workout.header_time')}</Text>
+          <Text style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'center' }]} numberOfLines={1}>{t('ui.active_workout.header_time')}</Text>
         ) : (
           <>
-            <Text style={[styles.th, { color: colors.textMuted, width: 60, marginHorizontal: 2 }]}>
+            <Text style={[styles.th, { color: colors.textMuted, width: 60, marginHorizontal: 2 }]} numberOfLines={1}>
               {ex.name === 'プランク'
                 ? t('ui.active_workout.header_weighted')
                 : ex.equipment === '自重'
@@ -230,7 +230,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
               style={[styles.th, { color: colors.textMuted, width: 36, marginHorizontal: 2 }]}
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.75}
+              minimumFontScale={0.8}
             >
               {ex.name === 'プランク' ? t('ui.active_workout.header_seconds') : t('ui.active_workout.header_reps')}
             </Text>
@@ -239,14 +239,14 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
                 style={[styles.th, { color: colors.textMuted, width: 32, marginHorizontal: 2 }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.75}
+                minimumFontScale={0.8}
               >
                 {ex.name === 'プランク' ? t('ui.active_workout.header_timer') : t('ui.active_workout.header_rpe')}
               </Text>
             )}
-            {(settings.displayFields?.showStance !== false || settings.displayFields?.show1RM !== false) && (
+            {(settings.displayFields?.showStance !== false || settings.displayFields?.show1RM !== false || settings.displayFields?.show1RMPercent !== false) && (
               <Text
-                style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'left', paddingLeft: 6, fontSize: 12 }]}
+                style={[styles.th, { color: colors.textMuted, flex: 1, textAlign: 'left', paddingLeft: 6 }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
@@ -256,7 +256,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
             )}
           </>
         )}
-        <Text style={[styles.th, { color: colors.textMuted, width: 30 }]}>{t('ui.active_workout.header_record')}</Text>
+        <Text style={[styles.th, { color: colors.textMuted, width: 30 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('ui.active_workout.header_record')}</Text>
       </View>
 
       {/* Set Rows */}
@@ -277,6 +277,8 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
           setStanceModalTarget={target => onOpenStanceModal(target as any)}
           setStanceModalVisible={() => {}}
           displayFields={settings.displayFields}
+          bodyWeight={settings.bodyWeight ?? null}
+          weightUnit={settings.weightUnit}
         />
       ))}
 
@@ -439,13 +441,17 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 8,
     paddingHorizontal: 4,
   },
   th: {
-    fontSize: 14,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: '600',
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   addSetBtn: {
     minHeight: 44,

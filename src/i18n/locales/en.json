@@ -372,7 +372,10 @@
       "modal_select_routine": "Select Routine to Copy",
       "modal_select_workout": "Select Workout to Copy",
       "move_up": "Move up",
-      "move_down": "Move down"
+      "move_down": "Move down",
+      "weight_mode_label": "Weight Mode",
+      "weight_mode_percent": "%1RM",
+      "percent_placeholder": "%1RM"
     },
     "exercise_library": {
       "title": "Exercise Library",
@@ -456,6 +459,8 @@
       "display_rpe_desc": "Show a column to log the perceived difficulty of each set on a 1-10 scale.",
       "display_1rm": "Estimated 1RM",
       "display_1rm_desc": "Show an estimated 1-rep max inline with each set based on weight and reps.",
+      "display_1rm_percent": "1RM Percentage (%)",
+      "display_1rm_percent_desc": "Show what percentage of your stance-specific max 1RM the entered weight represents inline with each set.",
       "display_volume": "Total Set Volume",
       "display_volume_desc": "Show total completed volume (weight × reps) per exercise.",
       "display_stance": "Stance / Variation",

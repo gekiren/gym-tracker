@@ -10,6 +10,12 @@ import { translateStance } from '../../src/i18n';
 import { TimerButton } from './TimerButton';
 import { CompactSwipeableInput } from './CompactSwipeableInput';
 import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
+import {
+  calculatePercentOf1RM,
+  hasEnteredWeightForPercent,
+  isPercent1RMEligibleExercise,
+  normalizeStanceKey,
+} from '../../src/utils/oneRmUtils';
 import { getDisplaySetLabel } from '../../src/utils/warmupUtils';
 import {
   calculateRemainingSeconds,
@@ -34,6 +40,8 @@ interface SetInputRowProps {
   setStanceModalTarget: (val: { type: 'set'; exId: string; setId?: string; currentValue: string | null } | null) => void;
   setStanceModalVisible: (visible: boolean) => void;
   displayFields: any;
+  bodyWeight?: number | null;
+  weightUnit?: string;
 }
 
 const RowDeleteActionLeft = ({ drag, onPress }: { drag: SharedValue<number>; onPress: () => void }) => {
@@ -79,7 +87,9 @@ export function SetInputRow({
   startTime,
   setStanceModalTarget,
   setStanceModalVisible,
-  displayFields
+  displayFields,
+  bodyWeight = null,
+  weightUnit = 'kg'
 }: SetInputRowProps) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -309,6 +319,15 @@ export function SetInputRow({
   const displaySetLabel = getDisplaySetLabel(ex.sets, idx, Boolean(warmupEnabled && !isTreadmill && !isAerobic));
 
   const currentRM = calculateRM(set.weight, set.reps);
+  const show1RMPercent =
+    displayFields?.show1RMPercent !== false &&
+    isPercent1RMEligibleExercise(ex.name, ex.muscle_group);
+  const weightEntered = hasEnteredWeightForPercent(set.weight, ex.equipment);
+  const stanceKey = normalizeStanceKey(set.stance, set.variation);
+  const stanceMax1RM = ex.max_1rm_by_stance?.[stanceKey] ?? null;
+  const weightPercent = show1RMPercent && weightEntered
+    ? calculatePercentOf1RM(set.weight, stanceMax1RM, ex.equipment, bodyWeight)
+    : null;
   const varKey = set.stance || set.variation || 'default';
   const prMapForVar = ex.personalRecords ? ex.personalRecords[varKey] : null;
   const isPR = !isWarmup && !!(set.weight != null && set.reps != null && set.reps > 0 && set.weight >= 0 && 
@@ -384,7 +403,7 @@ export function SetInputRow({
             } : undefined}
             delayLongPress={350}
             style={{
-              width: isTreadmill ? 40 : (isAerobic ? 44 : 32),
+              width: isTreadmill ? 40 : (isAerobic ? 44 : 34),
               minHeight: 34,
               alignItems: 'center',
               justifyContent: 'center',
@@ -857,7 +876,7 @@ export function SetInputRow({
             ) : null}
 
             {/* Stance & 1RM / Timer Column (案B: マイクロ2段スタック) */}
-            {(displayFields?.showStance !== false || displayFields?.show1RM !== false) && (
+            {(displayFields?.showStance !== false || displayFields?.show1RM !== false || displayFields?.show1RMPercent !== false) && (
               <View style={styles.metaStackCell}>
                 {/* 上段: スタンス ＋ 休憩時間 */}
                 {(displayFields?.showStance !== false || !!restTimeStr) && (
@@ -925,18 +944,35 @@ export function SetInputRow({
                   </View>
                 )}
 
-                {/* 下段: 1RM ＋ セットタイム */}
-                {((displayFields?.show1RM !== false && currentRM != null) || !!timeTakenStr) && (
+                {/* 下段: %1RM：1RM重量 ＋ セットタイム */}
+                {((show1RMPercent && weightEntered) || (displayFields?.show1RM !== false && currentRM != null) || !!timeTakenStr) && (
                   <View style={styles.metaRow}>
                     <View style={styles.metaLeftCol}>
-                      {displayFields?.show1RM !== false && currentRM != null && (
+                      {((show1RMPercent && weightEntered) || (displayFields?.show1RM !== false && currentRM != null)) && (
                         <Text
-                          style={styles.stackRmText}
+                          style={[styles.stackRmCombinedText, { color: colors.textMuted }]}
                           numberOfLines={1}
                           adjustsFontSizeToFit
                           minimumFontScale={0.7}
                         >
-                          1RM:{ex.equipment === '自重' ? `BW+${currentRM}` : currentRM}
+                          {show1RMPercent && weightEntered && (
+                            <Text
+                              style={[
+                                styles.stackPercentText,
+                                { color: weightPercent !== null ? colors.primary : colors.textMuted },
+                              ]}
+                            >
+                              {weightPercent !== null ? `${weightPercent}%` : '-%'}
+                            </Text>
+                          )}
+                          {show1RMPercent && weightEntered && displayFields?.show1RM !== false && currentRM != null && (
+                            <Text style={{ color: colors.textMuted }}>:</Text>
+                          )}
+                          {displayFields?.show1RM !== false && currentRM != null && (
+                            <Text style={styles.stackRmText}>
+                              {ex.equipment === '自重' ? `BW+${currentRM}${weightUnit}` : `${currentRM}${weightUnit}`}
+                            </Text>
+                          )}
                         </Text>
                       )}
                     </View>
@@ -1260,6 +1296,17 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 13,
     maxWidth: '100%',
+  },
+  stackRmCombinedText: {
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 14,
+    maxWidth: '100%',
+  },
+  stackPercentText: {
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 14,
   },
   stackRmText: {
     fontSize: 10,

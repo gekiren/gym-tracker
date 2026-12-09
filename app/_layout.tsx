@@ -289,9 +289,10 @@ export default function RootLayout() {
       // 表示フィールド設定
       const showRpe = storedSettings['display_rpe'] !== '0';
       const show1RM = storedSettings['display_1rm'] !== '0';
+      const show1RMPercent = storedSettings['display_1rm_percent'] !== '0';
       const showVolume = storedSettings['display_volume'] !== '0';
       const showStance = storedSettings['display_stance'] !== '0';
-      useSettingsStore.getState().setDisplayFields({ showRpe, show1RM, showVolume, showStance });
+      useSettingsStore.getState().setDisplayFields({ showRpe, show1RM, show1RMPercent, showVolume, showStance });
 
       // 6. スタンス設定の移行・読み込み
       const finalStances = await initStanceSettings(storedSettings);
