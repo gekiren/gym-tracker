@@ -11,19 +11,21 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.86',
+  version: '2.3.87',
   title: {
-    ja: '🏋️ ルーティン編集画面の操作性向上',
-    en: '🏋️ Routine Editor Improvements',
+    ja: '📊 1RM%表示 ＆ ルーティンの%重量設定',
+    en: '📊 1RM% Display & %1RM Routine Weights',
   },
   notes: {
     ja: [
-      'ルーティン編集画面で登録済み種目の順番を上下ボタンで変更できるようになりました。',
-      'ルーティン編集画面でもワークアウト中と同様に、重量・回数・RPE・トレッドミル数値を左右スワイプで変更できるようになりました。',
+      'ワークアウト画面およびルーティン編集画面で、入力した重量が過去最大1RM（種目×スタンス別）の何%かを重量欄の下に表示できるようになりました。',
+      'ルーティン編集画面で種目ごとに「%1RM」入力へ切り替えられるようになり、ワークアウト開始時にその時点のスタンス別1RMと重量ステップ設定に沿った重量が自動入力されます。',
+      '設定の「記録項目のカスタマイズ」に「1RM比（%）表示」の切り替えスイッチを追加しました。',
     ],
     en: [
-      'Added up/down buttons in the routine editor to reorder exercises.',
-      'Enabled horizontal swipe adjustment for weight, reps, RPE, and treadmill values in the routine editor, matching active workout controls.',
+      'Added stance-specific % of 1RM display beneath the weight field in both active workouts and the routine editor.',
+      'Added a per-exercise %1RM mode in the routine editor that calculates starting weights at workout launch based on your current stance 1RM and weight step settings.',
+      'Added a dedicated "1RM Percentage (%)" toggle under Customize Tracking Fields in Settings.',
     ],
   },
 };
