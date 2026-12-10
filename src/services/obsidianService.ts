@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { format } from 'date-fns';
 import { getDB, getSettings, saveSetting, loadFullWorkoutData, getWaterLogs } from '../db/database';
@@ -22,6 +23,7 @@ export interface ObsidianSettings {
   exportRoutines: boolean;
   exportHealth: boolean;
   exportNutrition: boolean;
+  exportBodyComposition: boolean;
   folderWorkouts: string;
   folderExercises: string;
   folderWater: string;
@@ -51,6 +53,7 @@ const DEFAULT_SETTINGS: ObsidianSettings = {
   exportRoutines: true,
   exportHealth: true,
   exportNutrition: true,
+  exportBodyComposition: true,
   folderWorkouts: 'Workouts',
   folderExercises: 'Exercises',
   folderWater: 'Water',
@@ -86,6 +89,7 @@ export const getObsidianSettings = async (): Promise<ObsidianSettings> => {
       exportRoutines: dbSettings['obsidian_export_routines'] !== '0',
       exportHealth: dbSettings['obsidian_export_health'] !== '0',
       exportNutrition: dbSettings['obsidian_export_nutrition'] !== '0',
+      exportBodyComposition: dbSettings['obsidian_export_body_composition'] !== '0',
       folderWorkouts: dbSettings['obsidian_folder_workouts'] ?? 'Workouts',
       folderExercises: dbSettings['obsidian_folder_exercises'] ?? 'Exercises',
       folderWater: dbSettings['obsidian_folder_water'] ?? 'Water',
@@ -124,6 +128,9 @@ export const saveObsidianSettings = async (settings: Partial<ObsidianSettings>):
     if (settings.exportRoutines !== undefined) await saveSetting('obsidian_export_routines', settings.exportRoutines ? '1' : '0');
     if (settings.exportHealth !== undefined) await saveSetting('obsidian_export_health', settings.exportHealth ? '1' : '0');
     if (settings.exportNutrition !== undefined) await saveSetting('obsidian_export_nutrition', settings.exportNutrition ? '1' : '0');
+    if (settings.exportBodyComposition !== undefined) {
+      await saveSetting('obsidian_export_body_composition', settings.exportBodyComposition ? '1' : '0');
+    }
     if (settings.folderWorkouts !== undefined) await saveSetting('obsidian_folder_workouts', settings.folderWorkouts);
     if (settings.folderExercises !== undefined) await saveSetting('obsidian_folder_exercises', settings.folderExercises);
     if (settings.folderWater !== undefined) await saveSetting('obsidian_folder_water', settings.folderWater);
@@ -141,10 +148,94 @@ export const saveObsidianSettings = async (settings: Partial<ObsidianSettings>):
   }
 };
 
+const isAndroidPlatform = (): boolean => Platform.OS === 'android';
+
+export type ObsidianSyncTrigger = 'launch' | 'foreground' | 'manual';
+
+export interface ParsedScheduleTime {
+  hours: number;
+  minutes: number;
+  formatted: string;
+  isValid: boolean;
+}
+
+const FOREGROUND_SYNC_THROTTLE_MS = 30 * 60 * 1000;
+
+/**
+ * 定刻スケジュール文字列 ("HH:MM") を厳密にパースする（"00:xx" を正しく 0 時として扱う）
+ */
+export const parseScheduleTime = (scheduleTime: string | null | undefined): ParsedScheduleTime => {
+  const raw = (scheduleTime ?? '').trim();
+  const match = raw.match(/^(\d{1,2}):(\d{2})$/);
+  if (match) {
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (
+      Number.isInteger(hours) &&
+      Number.isInteger(minutes) &&
+      hours >= 0 &&
+      hours <= 23 &&
+      minutes >= 0 &&
+      minutes <= 59
+    ) {
+      return {
+        hours,
+        minutes,
+        formatted: `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`,
+        isValid: true,
+      };
+    }
+  }
+  return { hours: 22, minutes: 0, formatted: '22:00', isValid: false };
+};
+
+/**
+ * ライフログ自動同期を実行すべきか判定する純粋関数
+ */
+export const shouldRunScheduledObsidianSync = (
+  settings: Pick<ObsidianSettings, 'enabled' | 'vaultUri' | 'syncOnLaunch' | 'scheduleTime' | 'lastSyncTimestamp'>,
+  now: Date = new Date(),
+  options?: { force?: boolean; trigger?: ObsidianSyncTrigger }
+): boolean => {
+  if (!settings.enabled || !settings.vaultUri) return false;
+  if (options?.force || options?.trigger === 'manual') return true;
+
+  const lastSyncTs = Number.isFinite(settings.lastSyncTimestamp) ? settings.lastSyncTimestamp : 0;
+  const trigger: ObsidianSyncTrigger = options?.trigger ?? 'launch';
+
+  if (settings.syncOnLaunch) {
+    if (trigger === 'foreground' && lastSyncTs > 0) {
+      const todayStr = format(now, 'yyyy-MM-dd');
+      const lastSyncDateStr = format(new Date(lastSyncTs), 'yyyy-MM-dd');
+      if (todayStr === lastSyncDateStr && now.getTime() - lastSyncTs < FOREGROUND_SYNC_THROTTLE_MS) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  const { hours, minutes } = parseScheduleTime(settings.scheduleTime);
+  const schedTime = new Date(now);
+  schedTime.setHours(hours, minutes, 0, 0);
+
+  // 設定時刻未到達の場合はスキップ
+  if (now.getTime() < schedTime.getTime()) {
+    return false;
+  }
+
+  // 本日の設定時刻以降に既に同期済みの場合はスキップ
+  if (lastSyncTs >= schedTime.getTime()) {
+    return false;
+  }
+
+  return true;
+};
+
 /**
  * Android StorageAccessFramework でフォルダ選択権限をリクエスト
  */
 export const requestVaultDirectoryPermission = async (): Promise<string | null> => {
+  if (!isAndroidPlatform()) return null;
   try {
     const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
     if (permissions.granted) {
@@ -482,6 +573,7 @@ const formatNutritionLogMarkdown = (dateStr: string, mealLogs: any[]): string =>
  * 筋トレ完了時に即時エクスポート
  */
 export const exportWorkoutToObsidian = async (workoutId: number): Promise<boolean> => {
+  if (!isAndroidPlatform()) return false;
   const settings = await getObsidianSettings();
   if (!settings.enabled || !settings.vaultUri) {
     return false;
@@ -560,24 +652,18 @@ export const exportWorkoutToObsidian = async (workoutId: number): Promise<boolea
 /**
  * アプリ起動時およびスケジュール時刻到達時のライフログ自動同期
  */
-export const syncLifelogToObsidian = async (force: boolean = false): Promise<boolean> => {
+export const syncLifelogToObsidian = async (
+  force: boolean = false,
+  options?: { trigger?: ObsidianSyncTrigger }
+): Promise<boolean> => {
+  if (!isAndroidPlatform()) return false;
   const settings = await getObsidianSettings();
-  if (!settings.enabled || !settings.vaultUri) return false;
-
   const now = new Date();
-  const todayStr = format(now, 'yyyy-MM-dd');
-
-  if (!force) {
-    if (!settings.syncOnLaunch) {
-      const [schedHours, schedMins] = settings.scheduleTime.split(':').map(Number);
-      const schedTime = new Date(now);
-      schedTime.setHours(schedHours || 22, schedMins || 0, 0, 0);
-
-      if (settings.lastSyncTimestamp >= schedTime.getTime()) {
-        return false;
-      }
-    }
+  if (!shouldRunScheduledObsidianSync(settings, now, { force, trigger: options?.trigger })) {
+    return false;
   }
+
+  const todayStr = format(now, 'yyyy-MM-dd');
 
   try {
     const dayData = await fetchDayLifelogData(todayStr, settings);
@@ -710,13 +796,17 @@ export interface ObsidianExportResult {
     timeCount: number;
     habitsCount: number;
     routinesCount: number;
+    nutritionCount: number;
   };
 }
 
 /**
- * 全過去ログ（筋トレ・種目・水分・時間・習慣・ルーティン）の一括エクスポート
+ * 全過去ログ（筋トレ・種目・水分・時間・習慣・食事・ルーティン）の一括エクスポート
  */
 export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> => {
+  if (!isAndroidPlatform()) {
+    throw new Error('Obsidian Vault 自動連携は Android 端末でのみ利用可能です。');
+  }
   const settings = await getObsidianSettings();
   if (!settings.enabled || !settings.vaultUri) {
     throw new Error('Obsidian Vault が設定されていません。マイページでフォルダを選択してください。');
@@ -800,7 +890,7 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
     });
   }
 
-  {
+  if (settings.exportBodyComposition) {
     const bodyRows = await conn.getAllAsync<{ date: string }>('SELECT date FROM body_composition_logs');
     bodyRows.forEach((r) => {
       const dISO = normalizeToDateISO(r.date);
@@ -817,6 +907,7 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
   let timeCount = 0;
   let habitsCount = 0;
   let routinesCount = 0;
+  let nutritionCount = 0;
   let failCount = 0;
 
   // 1. トレーニング記録が存在する種目ノートのみ一括出力
@@ -900,14 +991,16 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
         dayData.habitLogs.forEach((h) => {
           habitMd += `| ${h.name} | ${h.count} 回 |\n`;
         });
-        const ok = await writeOrAppendFileToVault(habitsFolderUri, `${dateStr}_habits.md`, habitMd, false);
+        const ok = await writeOrAppendFileToVault(habitsFolderUri, `${dateStr}_habits.md`, habitMd, false, settings.vaultUri);
         if (ok) habitsCount++;
         else failCount++;
       }
 
       if (settings.exportNutrition && dayData.mealLogs && dayData.mealLogs.length > 0) {
         const nutritionMd = formatNutritionLogMarkdown(dateStr, dayData.mealLogs);
-        await writeOrAppendFileToVault(nutritionFolderUri, `${dateStr}_nutrition.md`, nutritionMd, false, settings.vaultUri);
+        const ok = await writeOrAppendFileToVault(nutritionFolderUri, `${dateStr}_nutrition.md`, nutritionMd, false, settings.vaultUri);
+        if (ok) nutritionCount++;
+        else failCount++;
       }
 
       const dailyMd = formatDailyLogToObsidianMarkdown(
@@ -928,10 +1021,10 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
       let success = false;
       if (settings.exportMode === 'append') {
         const dailyFileName = `${dateStr}.md`;
-        success = await writeOrAppendFileToVault(dailyFolderUri, dailyFileName, dailyMd, true);
+        success = await writeOrAppendFileToVault(dailyFolderUri, dailyFileName, dailyMd, true, settings.vaultUri);
       } else {
         const dailyFileName = `TreNote_${dateStr}.md`;
-        success = await writeOrAppendFileToVault(dailyFolderUri, dailyFileName, dailyMd, false);
+        success = await writeOrAppendFileToVault(dailyFolderUri, dailyFileName, dailyMd, false, settings.vaultUri);
       }
 
       if (success) dailyCount++;
@@ -947,13 +1040,13 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
   if (aiMemory && aiMemory.trim()) {
     try {
       const profileMd = `---\ntype: ai_profile\nupdated: ${format(new Date(), 'yyyy-MM-dd HH:mm:ss')}\n---\n\n# 🧠 TreNote AI Companion Profile & Memory\n\n> 音声AIアシスタントが対話を通じて学習・記憶したユーザー情報です。\n\n${aiMemory.trim()}\n`;
-      await writeOrAppendFileToVault(settings.vaultUri, 'TreNote_AI_Profile.md', profileMd, false);
+      await writeOrAppendFileToVault(settings.vaultUri, 'TreNote_AI_Profile.md', profileMd, false, settings.vaultUri);
     } catch (err) {
       console.warn('Failed to export AI profile to Obsidian', err);
     }
   }
 
-  const successCount = dailyCount + workoutsCount + exercisesCount + waterCount + timeCount + habitsCount + routinesCount;
+  const successCount = dailyCount + workoutsCount + exercisesCount + waterCount + timeCount + habitsCount + routinesCount + nutritionCount;
 
   await saveObsidianSettings({
     lastSyncTimestamp: Date.now(),
@@ -972,6 +1065,7 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
       timeCount,
       habitsCount,
       routinesCount,
+      nutritionCount,
     },
   };
 };
@@ -1013,6 +1107,7 @@ export const exportHealthDataToObsidian = async (
   healthData: DailyHealthData,
   subFolderOverride?: string
 ): Promise<boolean> => {
+  if (!isAndroidPlatform()) return false;
   const settings = await getObsidianSettings();
   if (!settings.enabled || !settings.vaultUri || !settings.exportHealth) {
     return false;
@@ -1062,8 +1157,9 @@ export const exportBodyCompositionToObsidian = async (
   log: import('../types/bodyComposition').BodyCompositionLog,
   subFolderOverride?: string
 ): Promise<boolean> => {
+  if (!isAndroidPlatform()) return false;
   const settings = await getObsidianSettings();
-  if (!settings.enabled || !settings.vaultUri || !settings.exportHealth) {
+  if (!settings.enabled || !settings.vaultUri || !settings.exportBodyComposition) {
     return false;
   }
 

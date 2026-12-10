@@ -32,6 +32,7 @@ import { MedalUnlockToast } from '../components/MedalUnlockToast';
 import { ClassUpModal } from '../components/ClassUpModal';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { syncHealthData } from '../src/services/healthService';
+import { syncLifelogToObsidian } from '../src/services/obsidianService';
 import { initNotificationCategories, setupNotificationResponseListener } from '../src/services/notificationService';
 import {
   initLanguageAndUnits,
@@ -394,6 +395,10 @@ export default function RootLayout() {
         });
         // アプリフォアグラウンド復帰時にヘルスコネクトに自動アクセス
         syncHealthData({ reason: 'launch' }).catch(console.error);
+        // アプリフォアグラウンド復帰時にObsidian定時・起動時同期チェック
+        syncLifelogToObsidian(false, { trigger: 'foreground' }).catch((err: unknown) => {
+          console.warn('Obsidian lifelog sync on active failed:', err);
+        });
         // Google Drive AI提案の自動チェック
         checkDriveForProposals({ interactive: false, reason: 'app_active' }).catch((err: unknown) => {
           console.warn('Google Drive proposal check on active failed:', err);

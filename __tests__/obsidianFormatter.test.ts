@@ -15,7 +15,9 @@ jest.mock('../src/services/obsidianService', () => ({}));
 import {
   buildWorkoutObsidianNoteName,
   formatDailyLogToObsidianMarkdown,
+  fetchDayLifelogData,
 } from '../src/services/obsidian/obsidianFormatter';
+import { getDB } from '../src/db/database';
 
 describe('obsidianFormatter - buildWorkoutObsidianNoteName', () => {
   it('builds note name without extension by default', () => {
@@ -164,5 +166,42 @@ describe('obsidianFormatter - formatDailyLogToObsidianMarkdown', () => {
     expect(md).toContain('### 📊 ヘルスデータ');
     expect(md).toContain('![[2026-11-19_health]]');
     expect(md).toContain('### 📝 雑記・体調メモ\n\n体調良好');
+  });
+});
+
+describe('obsidianFormatter - fetchDayLifelogData exportBodyComposition flag', () => {
+  const baseObsidianSettings: any = {
+    exportWorkouts: false,
+    exportExercises: false,
+    exportWater: false,
+    exportTime: false,
+    exportHabits: false,
+    exportRoutines: false,
+    exportHealth: false,
+    exportNutrition: false,
+    exportBodyComposition: true,
+  };
+
+  it('skips body_composition_logs when exportBodyComposition is false', async () => {
+    const getAllAsync = jest.fn().mockResolvedValue([{ date: '2026-12-10', weight: 70.5 }]);
+    (getDB as jest.Mock).mockReturnValue({ getAllAsync, getFirstAsync: jest.fn() });
+
+    const data = await fetchDayLifelogData('2026-12-10', {
+      ...baseObsidianSettings,
+      exportBodyComposition: false,
+    });
+    expect(data.bodyCompositionLog).toBeNull();
+    expect(getAllAsync).not.toHaveBeenCalled();
+  });
+
+  it('includes body_composition_logs when exportBodyComposition is true', async () => {
+    const getAllAsync = jest.fn().mockResolvedValue([{ date: '2026-12-10', weight: 70.5 }]);
+    (getDB as jest.Mock).mockReturnValue({ getAllAsync, getFirstAsync: jest.fn() });
+
+    const data = await fetchDayLifelogData('2026-12-10', {
+      ...baseObsidianSettings,
+      exportBodyComposition: true,
+    });
+    expect(data.bodyCompositionLog).toEqual({ date: '2026-12-10', weight: 70.5 });
   });
 });

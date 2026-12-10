@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Switch, Alert, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Switch, Alert, ActivityIndicator, TextInput, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAppTheme } from '../../src/theme';
@@ -10,9 +10,58 @@ import {
   requestVaultDirectoryPermission,
   exportAllDataToObsidian,
   syncLifelogToObsidian,
+  parseScheduleTime,
   ObsidianSettings,
   ObsidianExportMode
 } from '../../src/services/obsidianService';
+
+type ExportItemKey =
+  | 'exportWorkouts'
+  | 'exportExercises'
+  | 'exportWater'
+  | 'exportTime'
+  | 'exportHabits'
+  | 'exportRoutines'
+  | 'exportNutrition'
+  | 'exportBodyComposition'
+  | 'exportHealth';
+
+type FolderKey =
+  | 'vaultFolderName'
+  | 'folderDaily'
+  | 'folderWorkouts'
+  | 'folderExercises'
+  | 'folderWater'
+  | 'folderTime'
+  | 'folderHabits'
+  | 'folderRoutines'
+  | 'folderNutrition'
+  | 'folderHealth';
+
+const EXPORT_ITEMS: Array<{ key: ExportItemKey; label: string }> = [
+  { key: 'exportWorkouts', label: '🏋️ 筋トレ' },
+  { key: 'exportExercises', label: '💪 種目' },
+  { key: 'exportWater', label: '💧 水分' },
+  { key: 'exportTime', label: '⏱ 時間管理' },
+  { key: 'exportHabits', label: '✅ 習慣' },
+  { key: 'exportRoutines', label: '🔄 ルーティン' },
+  { key: 'exportNutrition', label: '🍽️ 食事・栄養' },
+  { key: 'exportBodyComposition', label: '⚖️ 体組成' },
+  { key: 'exportHealth', label: '📊 ヘルス' },
+];
+
+const FOLDER_ITEMS: Array<{ key: FolderKey; label: string; placeholder: string }> = [
+  { key: 'vaultFolderName', label: '📁 親フォルダ（Vault直下）', placeholder: 'TreNote (空欄でVault直下)' },
+  { key: 'folderDaily', label: '📅 デイリーノート', placeholder: 'Daily' },
+  { key: 'folderWorkouts', label: '🏋️ 筋トレ（ワークアウト）', placeholder: 'Workouts' },
+  { key: 'folderExercises', label: '💪 筋トレ（種目）', placeholder: 'Exercises' },
+  { key: 'folderWater', label: '💧 水分補給', placeholder: 'Water' },
+  { key: 'folderTime', label: '⏱ 時間管理', placeholder: 'Time' },
+  { key: 'folderHabits', label: '✅ 習慣', placeholder: 'Habits' },
+  { key: 'folderRoutines', label: '🔄 ルーティン', placeholder: 'Routines' },
+  { key: 'folderNutrition', label: '🍽️ 食事・栄養', placeholder: 'Nutrition' },
+  { key: 'folderHealth', label: '📊 ヘルスケア', placeholder: 'Health' },
+];
 
 interface ObsidianSectionProps {
   t: (key: string, options?: any) => string;
@@ -21,8 +70,10 @@ interface ObsidianSectionProps {
 export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const isAndroid = Platform.OS === 'android';
 
   const [settings, setSettings] = useState<ObsidianSettings | null>(null);
+  const [scheduleTimeInput, setScheduleTimeInput] = useState('22:00');
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [isFoldersExpanded, setIsFoldersExpanded] = useState(true);
@@ -36,6 +87,7 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
     setIsLoading(true);
     const data = await getObsidianSettings();
     setSettings(data);
+    setScheduleTimeInput(data.scheduleTime || '22:00');
     setIsLoading(false);
   };
 
@@ -77,27 +129,40 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
     await saveObsidianSettings({ syncOnLaunch: val });
   };
 
-  const handleUpdateScheduleTime = async (val: string) => {
-    if (!settings) return;
-    const updated = { ...settings, scheduleTime: val };
-    setSettings(updated);
-    await saveObsidianSettings({ scheduleTime: val });
+  const handleChangeScheduleTime = (val: string) => {
+    setScheduleTimeInput(val);
+    const parsed = parseScheduleTime(val);
+    if (parsed.isValid && /^\d{2}:\d{2}$/.test(val.trim()) && settings && parsed.formatted !== settings.scheduleTime) {
+      setSettings({ ...settings, scheduleTime: parsed.formatted });
+      saveObsidianSettings({ scheduleTime: parsed.formatted });
+    }
   };
 
-  const handleToggleExportItem = async (
-    itemKey: 'exportWorkouts' | 'exportExercises' | 'exportWater' | 'exportTime' | 'exportHabits' | 'exportRoutines' | 'exportHealth',
-    val: boolean
-  ) => {
+  const handleCommitScheduleTime = async () => {
+    if (!settings) return;
+    const parsed = parseScheduleTime(scheduleTimeInput);
+    if (!parsed.isValid) {
+      const fallback = parseScheduleTime(settings.scheduleTime).formatted;
+      setScheduleTimeInput(fallback);
+      Alert.alert('時刻形式エラー', '時刻は HH:MM 形式（00:00 〜 23:59）で入力してください。');
+      return;
+    }
+    setScheduleTimeInput(parsed.formatted);
+    if (parsed.formatted !== settings.scheduleTime) {
+      const updated = { ...settings, scheduleTime: parsed.formatted };
+      setSettings(updated);
+      await saveObsidianSettings({ scheduleTime: parsed.formatted });
+    }
+  };
+
+  const handleToggleExportItem = async (itemKey: ExportItemKey, val: boolean) => {
     if (!settings) return;
     const updated = { ...settings, [itemKey]: val };
     setSettings(updated);
     await saveObsidianSettings({ [itemKey]: val });
   };
 
-  const handleUpdateFolder = async (
-    folderKey: 'vaultFolderName' | 'folderWorkouts' | 'folderExercises' | 'folderWater' | 'folderTime' | 'folderHabits' | 'folderRoutines' | 'folderDaily' | 'folderHealth',
-    val: string
-  ) => {
+  const handleUpdateFolder = async (folderKey: FolderKey, val: string) => {
     if (!settings) return;
     const updated = { ...settings, [folderKey]: val };
     setSettings(updated);
@@ -151,6 +216,7 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
         `⏱ 時間 (${prefix}${settings?.folderTime}): ${d.timeCount}件\n` +
         `✅ 習慣 (${prefix}${settings?.folderHabits}): ${d.habitsCount}件\n` +
         `🔄 ルーティン (${prefix}${settings?.folderRoutines}): ${d.routinesCount}件\n` +
+        `🍽️ 食事・栄養 (${prefix}${settings?.folderNutrition}): ${d.nutritionCount}件\n` +
         `📊 ヘルス (${prefix}${settings?.folderHealth})\n\n` +
         `総出力ファイル数: ${res.successCount}件` +
         (res.failCount > 0 ? ` (失敗: ${res.failCount}件)` : '');
@@ -189,314 +255,219 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
           <Ionicons name="document-text" size={22} color={colors.primary} />
           <Text style={styles.cardTitle}>Obsidian 自動連携・蓄積</Text>
         </View>
-        <Switch
-          value={settings.enabled}
-          onValueChange={handleToggleEnabled}
-          trackColor={{ false: colors.border, true: colors.primary }}
-          thumbColor="#ffffff"
-        />
+        {isAndroid && (
+          <Switch
+            value={settings.enabled}
+            onValueChange={handleToggleEnabled}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor="#ffffff"
+          />
+        )}
       </View>
 
       <Text style={styles.description}>
-        筋トレや水分、時間管理などのログを、お使いの Obsidian Vault に Markdown ノートとして自動連携・蓄積します。
+        筋トレや水分、時間管理、食事などのログを、お使いの Obsidian Vault に Markdown ノートとして自動連携・蓄積します。
       </Text>
 
-      {/* Sync Status Badge */}
-      {settings.enabled && settings.lastSyncStatus === 'error' && (
-        <View style={styles.errorStatusBadge}>
-          <Ionicons name="alert-circle" size={20} color="#ff453a" />
+      {!isAndroid ? (
+        <View style={styles.unsupportedBanner}>
+          <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
           <View style={styles.statusTextContainer}>
-            <Text style={styles.errorStatusTitle}>直前の自動同期に失敗しました</Text>
-            <Text style={styles.errorStatusText} numberOfLines={2}>
-              {settings.lastSyncError || 'フォルダへのアクセス権限または設定を確認してください。'}
+            <Text style={styles.unsupportedTitle}>Android 専用機能（iOS / Web 非対応）</Text>
+            <Text style={styles.unsupportedText}>
+              Obsidian Vault への自動ファイル書き出し（Storage Access Framework）は Android 版限定です。iOS では上部の「日次ログ Markdown 出力（ファイル共有）」や「Googleドライブ AI双方向同期」をご利用ください。
             </Text>
           </View>
         </View>
-      )}
-
-      {settings.enabled && settings.lastSyncStatus === 'success' && settings.lastSyncTimestamp > 0 && (
-        <View style={styles.successStatusBadge}>
-          <Ionicons name="checkmark-circle" size={16} color="#30d158" />
-          <Text style={styles.successStatusText}>
-            最終同期成功: {new Date(settings.lastSyncTimestamp).toLocaleString('ja-JP')}
-          </Text>
-        </View>
-      )}
-
-      {/* Vault Directory Selector */}
-      <TouchableOpacity style={styles.folderButton} onPress={handleSelectFolder}>
-        <View style={styles.folderInfo}>
-          <Ionicons name="folder-open-outline" size={20} color={colors.textMuted} />
-          <View style={styles.folderTextContainer}>
-            <Text style={styles.folderLabel}>保存先 Obsidian Vault (ルート)</Text>
-            <Text style={styles.folderValue} numberOfLines={1}>
-              {decodeUriName(settings.vaultUri)}
-            </Text>
-          </View>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-      </TouchableOpacity>
-
-      {/* Health Connect Button */}
-      <TouchableOpacity
-        style={[styles.folderButton, { marginTop: 10, borderColor: '#30d158' }]}
-        onPress={() => router.push('/settings/health-connect')}
-      >
-        <View style={styles.folderInfo}>
-          <Ionicons name="heart-circle-outline" size={22} color="#30d158" />
-          <View style={styles.folderTextContainer}>
-            <Text style={styles.folderLabel}>Health Connect 連携設定</Text>
-            <Text style={styles.folderValue} numberOfLines={1}>
-              歩数・睡眠・心拍・体組成の権限確認 ＆ 送信
-            </Text>
-          </View>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-      </TouchableOpacity>
-
-      {settings.enabled && (
-        <View style={styles.settingsSection}>
-          {/* Mode Selector */}
-          <Text style={styles.subTitle}>連携ノート形式</Text>
-          <View style={styles.modeContainer}>
-            <TouchableOpacity
-              style={[styles.modeButton, settings.exportMode === 'dedicated' && styles.modeButtonActive]}
-              onPress={() => handleChangeMode('dedicated')}
-            >
-              <Text style={[styles.modeText, settings.exportMode === 'dedicated' && styles.modeTextActive]}>
-                専用デイリー
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.modeButton, settings.exportMode === 'append' && styles.modeButtonActive]}
-              onPress={() => handleChangeMode('append')}
-            >
-              <Text style={[styles.modeText, settings.exportMode === 'append' && styles.modeTextActive]}>
-                既存ノート末尾追記
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Sync Triggers */}
-          <Text style={styles.subTitle}>ライフログの同期タイミング</Text>
-          <View style={styles.rowItem}>
-            <Text style={styles.rowLabel}>アプリ起動時に同期</Text>
-            <Switch
-              value={settings.syncOnLaunch}
-              onValueChange={handleToggleSyncOnLaunch}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor="#ffffff"
-            />
-          </View>
-
-          <View style={styles.rowItem}>
-            <Text style={styles.rowLabel}>定刻スケジュール指定</Text>
-            <TextInput
-              style={styles.timeInput}
-              value={settings.scheduleTime}
-              onChangeText={handleUpdateScheduleTime}
-              placeholder="22:00"
-              placeholderTextColor={colors.textMuted}
-              maxLength={5}
-            />
-          </View>
-
-          {/* Target Data Items */}
-          <Text style={styles.subTitle}>同期対象データ</Text>
-          <View style={styles.chipContainer}>
-            <TouchableOpacity
-              style={[styles.chip, settings.exportWorkouts && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportWorkouts', !settings.exportWorkouts)}
-            >
-              <Text style={[styles.chipText, settings.exportWorkouts && styles.chipTextActive]}>🏋️ 筋トレ</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.chip, settings.exportExercises && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportExercises', !settings.exportExercises)}
-            >
-              <Text style={[styles.chipText, settings.exportExercises && styles.chipTextActive]}>💪 種目</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.chip, settings.exportWater && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportWater', !settings.exportWater)}
-            >
-              <Text style={[styles.chipText, settings.exportWater && styles.chipTextActive]}>💧 水分</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.chip, settings.exportTime && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportTime', !settings.exportTime)}
-            >
-              <Text style={[styles.chipText, settings.exportTime && styles.chipTextActive]}>⏱ 時間管理</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.chip, settings.exportHabits && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportHabits', !settings.exportHabits)}
-            >
-              <Text style={[styles.chipText, settings.exportHabits && styles.chipTextActive]}>✅ 習慣</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.chip, settings.exportRoutines && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportRoutines', !settings.exportRoutines)}
-            >
-              <Text style={[styles.chipText, settings.exportRoutines && styles.chipTextActive]}>🔄 ルーティン</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.chip, settings.exportHealth && styles.chipActive]}
-              onPress={() => handleToggleExportItem('exportHealth', !settings.exportHealth)}
-            >
-              <Text style={[styles.chipText, settings.exportHealth && styles.chipTextActive]}>📊 ヘルス</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Category Custom Folder Paths */}
-          <TouchableOpacity
-            style={styles.folderSectionHeader}
-            onPress={() => setIsFoldersExpanded(!isFoldersExpanded)}
-          >
-            <View style={styles.folderHeaderLeft}>
-              <Ionicons name="folder-outline" size={16} color={colors.primary} />
-              <Text style={styles.folderHeaderTitle}>カテゴリ別保存先フォルダ設定</Text>
-            </View>
-            <Ionicons name={isFoldersExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
-          </TouchableOpacity>
-
-          {isFoldersExpanded && (
-            <View style={styles.folderInputsContainer}>
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>📁 親フォルダ（Vault直下）</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.vaultFolderName}
-                  onChangeText={(val) => handleUpdateFolder('vaultFolderName', val)}
-                  placeholder="TreNote (空欄でVault直下)"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>📅 デイリーノート</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderDaily}
-                  onChangeText={(val) => handleUpdateFolder('folderDaily', val)}
-                  placeholder="Daily"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>🏋️ 筋トレ（ワークアウト）</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderWorkouts}
-                  onChangeText={(val) => handleUpdateFolder('folderWorkouts', val)}
-                  placeholder="Workouts"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>💪 筋トレ（種目）</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderExercises}
-                  onChangeText={(val) => handleUpdateFolder('folderExercises', val)}
-                  placeholder="Exercises"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>💧 水分補給</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderWater}
-                  onChangeText={(val) => handleUpdateFolder('folderWater', val)}
-                  placeholder="Water"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>⏱ 時間管理</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderTime}
-                  onChangeText={(val) => handleUpdateFolder('folderTime', val)}
-                  placeholder="Time"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>✅ 習慣</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderHabits}
-                  onChangeText={(val) => handleUpdateFolder('folderHabits', val)}
-                  placeholder="Habits"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>🔄 ルーティン</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderRoutines}
-                  onChangeText={(val) => handleUpdateFolder('folderRoutines', val)}
-                  placeholder="Routines"
-                  placeholderTextColor="#666"
-                />
-              </View>
-
-              <View style={styles.folderInputRow}>
-                <Text style={styles.folderInputLabel}>📊 ヘルスケア</Text>
-                <TextInput
-                  style={styles.folderTextInput}
-                  value={settings.folderHealth}
-                  onChangeText={(val) => handleUpdateFolder('folderHealth', val)}
-                  placeholder="Health"
-                  placeholderTextColor="#666"
-                />
+      ) : (
+        <>
+          {/* Sync Status Badge */}
+          {settings.enabled && settings.lastSyncStatus === 'error' && (
+            <View style={styles.errorStatusBadge}>
+              <Ionicons name="alert-circle" size={20} color="#ff453a" />
+              <View style={styles.statusTextContainer}>
+                <Text style={styles.errorStatusTitle}>直前の自動同期に失敗しました</Text>
+                <Text style={styles.errorStatusText} numberOfLines={2}>
+                  {settings.lastSyncError || 'フォルダへのアクセス権限または設定を確認してください。'}
+                </Text>
               </View>
             </View>
           )}
 
-          {/* Actions */}
-          <View style={styles.actionButtonsContainer}>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.syncNowButton]}
-              onPress={handleManualSyncNow}
-              disabled={isExporting}
-            >
-              <Ionicons name="refresh-outline" size={16} color="#fff" />
-              <Text style={styles.actionButtonText}>今すぐ同期</Text>
-            </TouchableOpacity>
+          {settings.enabled && settings.lastSyncStatus === 'success' && settings.lastSyncTimestamp > 0 && (
+            <View style={styles.successStatusBadge}>
+              <Ionicons name="checkmark-circle" size={16} color="#30d158" />
+              <Text style={styles.successStatusText}>
+                最終同期成功: {new Date(settings.lastSyncTimestamp).toLocaleString('ja-JP')}
+              </Text>
+            </View>
+          )}
 
-            <TouchableOpacity
-              style={[styles.actionButton, styles.exportAllButton]}
-              onPress={handleExportAll}
-              disabled={isExporting}
-            >
-              <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
-              <Text style={styles.actionButtonText}>全ログ過去一括出力</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+          {/* Vault Directory Selector */}
+          <TouchableOpacity style={styles.folderButton} onPress={handleSelectFolder}>
+            <View style={styles.folderInfo}>
+              <Ionicons name="folder-open-outline" size={20} color={colors.textMuted} />
+              <View style={styles.folderTextContainer}>
+                <Text style={styles.folderLabel}>保存先 Obsidian Vault (ルート)</Text>
+                <Text style={styles.folderValue} numberOfLines={1}>
+                  {decodeUriName(settings.vaultUri)}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          {/* Health Connect Button */}
+          <TouchableOpacity
+            style={[styles.folderButton, { marginTop: 10, borderColor: '#30d158' }]}
+            onPress={() => router.push('/settings/health-connect')}
+          >
+            <View style={styles.folderInfo}>
+              <Ionicons name="heart-circle-outline" size={22} color="#30d158" />
+              <View style={styles.folderTextContainer}>
+                <Text style={styles.folderLabel}>Health Connect 連携設定</Text>
+                <Text style={styles.folderValue} numberOfLines={1}>
+                  歩数・睡眠・心拍・体組成の権限確認 ＆ 送信
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          {settings.enabled && (
+            <View style={styles.settingsSection}>
+              {/* Mode Selector */}
+              <Text style={styles.subTitle}>連携ノート形式</Text>
+              <View style={styles.modeContainer}>
+                <TouchableOpacity
+                  style={[styles.modeButton, settings.exportMode === 'dedicated' && styles.modeButtonActive]}
+                  onPress={() => handleChangeMode('dedicated')}
+                >
+                  <Text style={[styles.modeText, settings.exportMode === 'dedicated' && styles.modeTextActive]}>
+                    専用デイリー
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modeButton, settings.exportMode === 'append' && styles.modeButtonActive]}
+                  onPress={() => handleChangeMode('append')}
+                >
+                  <Text style={[styles.modeText, settings.exportMode === 'append' && styles.modeTextActive]}>
+                    既存ノート末尾追記
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Sync Triggers */}
+              <Text style={styles.subTitle}>ライフログの同期タイミング</Text>
+              <View style={styles.rowItem}>
+                <Text style={styles.rowLabel}>アプリ起動時に同期</Text>
+                <Switch
+                  value={settings.syncOnLaunch}
+                  onValueChange={handleToggleSyncOnLaunch}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+
+              <View style={[styles.rowItem, settings.syncOnLaunch && styles.rowItemDisabled]}>
+                <View style={styles.rowLabelGroup}>
+                  <Text style={styles.rowLabel}>定刻スケジュール指定</Text>
+                  <Text style={styles.rowSubLabel}>
+                    {settings.syncOnLaunch
+                      ? '※「起動時に同期」がOFFのときに有効になります'
+                      : '指定時刻を過ぎてアプリを起動/復帰した際に1日1回同期'}
+                  </Text>
+                </View>
+                <TextInput
+                  style={styles.timeInput}
+                  value={scheduleTimeInput}
+                  onChangeText={handleChangeScheduleTime}
+                  onBlur={handleCommitScheduleTime}
+                  onSubmitEditing={handleCommitScheduleTime}
+                  editable={!settings.syncOnLaunch}
+                  keyboardType="numbers-and-punctuation"
+                  placeholder="22:00"
+                  placeholderTextColor={colors.textMuted}
+                  maxLength={5}
+                />
+              </View>
+
+              {/* Target Data Items */}
+              <Text style={styles.subTitle}>同期対象データ</Text>
+              <View style={styles.chipContainer}>
+                {EXPORT_ITEMS.map((item) => {
+                  const active = settings[item.key];
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => handleToggleExportItem(item.key, !active)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Category Custom Folder Paths */}
+              <TouchableOpacity
+                style={styles.folderSectionHeader}
+                onPress={() => setIsFoldersExpanded(!isFoldersExpanded)}
+              >
+                <View style={styles.folderHeaderLeft}>
+                  <Ionicons name="folder-outline" size={16} color={colors.primary} />
+                  <Text style={styles.folderHeaderTitle}>カテゴリ別保存先フォルダ設定</Text>
+                </View>
+                <Ionicons name={isFoldersExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+
+              {isFoldersExpanded && (
+                <View style={styles.folderInputsContainer}>
+                  {FOLDER_ITEMS.map((item) => (
+                    <View key={item.key} style={styles.folderInputRow}>
+                      <Text style={styles.folderInputLabel}>{item.label}</Text>
+                      <TextInput
+                        style={styles.folderTextInput}
+                        value={settings[item.key]}
+                        onChangeText={(val) => handleUpdateFolder(item.key, val)}
+                        placeholder={item.placeholder}
+                        placeholderTextColor="#666"
+                      />
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Actions */}
+              <View style={styles.actionButtonsContainer}>
+                <TouchableOpacity
+                  style={[styles.actionButton, styles.syncNowButton]}
+                  onPress={handleManualSyncNow}
+                  disabled={isExporting}
+                >
+                  <Ionicons name="refresh-outline" size={16} color="#fff" />
+                  <Text style={styles.actionButtonText}>今すぐ同期</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionButton, styles.exportAllButton]}
+                  onPress={handleExportAll}
+                  disabled={isExporting}
+                >
+                  <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+                  <Text style={styles.actionButtonText}>全ログ過去一括出力</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </>
       )}
       {/* 統一一括エクスポート確認モーダル */}
       <ConfirmModal
         visible={showExportConfirm}
         title="一括エクスポート確認"
-        message="これまでのすべての筋トレログ、種目ノート、ライフログ、ルーティンを Obsidian Vault へエクスポートします。実行しますか？"
+        message="これまでのすべての筋トレログ、種目ノート、ライフログ（水分・時間・習慣・食事）、体組成、ルーティンを Obsidian Vault へエクスポートします。実行しますか？"
         confirmText="実行する"
         cancelText="キャンセル"
         type="info"
@@ -610,10 +581,23 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingVertical: 6,
+      gap: 12,
+    },
+    rowItemDisabled: {
+      opacity: 0.45,
+    },
+    rowLabelGroup: {
+      flex: 1,
     },
     rowLabel: {
       fontSize: 14,
       color: colors.text,
+    },
+    rowSubLabel: {
+      fontSize: 11,
+      color: colors.textMuted,
+      marginTop: 2,
+      lineHeight: 15,
     },
     timeInput: {
       backgroundColor: 'rgba(255, 255, 255, 0.08)',
@@ -765,5 +749,26 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       fontSize: 12,
       color: '#30d158',
       fontWeight: '600',
+    },
+    unsupportedBanner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      backgroundColor: 'rgba(99, 102, 241, 0.1)',
+      borderWidth: 1,
+      borderColor: 'rgba(99, 102, 241, 0.3)',
+      borderRadius: 10,
+      padding: 12,
+      marginTop: 6,
+    },
+    unsupportedTitle: {
+      fontSize: 13,
+      fontWeight: 'bold',
+      color: colors.text,
+      marginBottom: 4,
+    },
+    unsupportedText: {
+      fontSize: 12,
+      color: colors.textMuted,
+      lineHeight: 18,
     },
   });

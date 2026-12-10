@@ -468,13 +468,15 @@ export const fetchDayLifelogData = async (
   }
 
   let bodyCompositionLog: any = null;
-  const bodyLogs = await conn.getAllAsync<any>('SELECT * FROM body_composition_logs');
-  const matchedBodyLog = bodyLogs.find(b => {
-    const bDateISO = normalizeToDateISO(b.date);
-    return bDateISO === targetDateISO;
-  });
-  if (matchedBodyLog) {
-    bodyCompositionLog = matchedBodyLog;
+  if (settings.exportBodyComposition !== false) {
+    const bodyLogs = await conn.getAllAsync<any>('SELECT * FROM body_composition_logs');
+    const matchedBodyLog = bodyLogs.find(b => {
+      const bDateISO = normalizeToDateISO(b.date);
+      return bDateISO === targetDateISO;
+    });
+    if (matchedBodyLog) {
+      bodyCompositionLog = matchedBodyLog;
+    }
   }
 
   let mealLogs: any[] = [];
