@@ -51,6 +51,21 @@ export default function WorkoutCompletionScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {/* Top Back Bar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          style={styles.topBackButton}
+          onPress={handleDone}
+          disabled={isSharing || showAdPreview}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel={t('ui.common.back')}
+        >
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+          <Text style={[styles.topBackText, { color: colors.text }]}>{t('ui.common.back')}</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Top Header / Congratulations & Meta Stats */}
         <CompletionHeader
@@ -128,8 +143,29 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  topBackButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    minWidth: 44,
+    paddingRight: 12,
+    gap: 4,
+  },
+  topBackText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
   },
   shareButton: {
     flexDirection: 'row',

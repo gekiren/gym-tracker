@@ -68,7 +68,7 @@ export const CompletionHeader: React.FC<CompletionHeaderProps> = React.memo(({
 const styles = StyleSheet.create({
   congratsContainer: {
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 8,
     marginBottom: 24,
   },
   iconWrapper: {
