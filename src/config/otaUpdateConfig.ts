@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.89',
+  version: '2.3.90',
   title: {
-    ja: '🏋️ バーベル・スーパーセット用プレート計算機能を追加',
-    en: '🏋️ Barbell Superset Plate Calculator',
+    ja: '🏋️ バーベル・スーパーセット用プレート計算 ＆ 結果保持機能',
+    en: '🏋️ Barbell Superset Calculator & State Persistence',
   },
   notes: {
     ja: [
       'プレート計算機に「スーパーセット」モードを追加し、2つの重量間でプレートの付け外し枚数が最小になる組み合わせを自動算出できるようにしました。',
-      'バーの内側に付けたままにする共通プレートと、切り替え時に着脱する外側プレートをガイドとバー図で分かりやすく表示します。',
+      'バーとプレート計算機を閉じたり画面を切り替えたりしても、最後に計算したモード・バー重量・プレートや入力重量を保持し、ワンタップでリセットできる「クリア」ボタンも追加しました。',
     ],
     en: [
       'Added a Superset mode to the Plate Calculator to find the plate setup requiring the fewest plate changes between two weights.',
-      'Displays both the plates to keep on the bar and the outer plates to attach/remove per switch with visual bar previews.',
+      'Preserves your last calculated mode, bar weight, plates, and superset inputs across modal closes and app restarts, with a Clear button to reset anytime.',
     ],
   },
 };
