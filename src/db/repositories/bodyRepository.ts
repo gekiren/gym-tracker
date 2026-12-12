@@ -65,13 +65,19 @@ export async function getLatestBodyLog(): Promise<BodyCompositionLog | null> {
 
 /**
  * 体組成ログの全件（または指定件数）の履歴を取得（日付降順）
+ * limit に null または 0 以下を指定した場合は全件を取得する
  */
-export async function getAllBodyLogs(limit: number = 100): Promise<BodyCompositionLog[]> {
+export async function getAllBodyLogs(limit: number | null = 100): Promise<BodyCompositionLog[]> {
   return withDBQueue(async (db) => {
-    const rows = await db.getAllAsync<any>(
-      'SELECT * FROM body_composition_logs ORDER BY date DESC, id DESC LIMIT ?',
-      [limit]
-    );
+    const hasLimit = typeof limit === 'number' && Number.isFinite(limit) && limit > 0;
+    const rows = hasLimit
+      ? await db.getAllAsync<any>(
+          'SELECT * FROM body_composition_logs ORDER BY date DESC, id DESC LIMIT ?',
+          [Math.round(limit)]
+        )
+      : await db.getAllAsync<any>(
+          'SELECT * FROM body_composition_logs ORDER BY date DESC, id DESC'
+        );
     return rows.map((row) => ({
       id: row.id,
       date: row.date,

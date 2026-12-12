@@ -116,6 +116,11 @@ jest.mock('../src/db/database', () => ({
 
 const mockLoadBodyData = jest.fn().mockResolvedValue(undefined);
 const mockLoadAllHistory = jest.fn().mockResolvedValue(undefined);
+const mockWriteBodyLogsBatchToHealthConnect = jest.fn(async (_logs: any[]) => 0);
+jest.mock('../src/services/health/healthWriter', () => ({
+  writeBodyLogsBatchToHealthConnect: (logs: any[]) =>
+    mockWriteBodyLogsBatchToHealthConnect(logs),
+}));
 jest.mock('../src/store/bodyStore', () => ({
   useBodyStore: {
     getState: () => ({
@@ -971,5 +976,33 @@ describe('Google Drive AI双方向同期ロジック', () => {
     expect(savedMeas.waist).toBe(78.5);
     expect(savedMeas.height).toBe(175);
     expect(mockLoadBodyData).toHaveBeenCalledWith('2026-11-23');
+
+    // Health Connect 自動一括書き込みに3日分のマージ済みレコードが渡されること
+    expect(mockWriteBodyLogsBatchToHealthConnect).toHaveBeenCalledTimes(1);
+    const hcLogs = mockWriteBodyLogsBatchToHealthConnect.mock.calls[0]?.[0] || [];
+    expect(hcLogs.map((l: any) => l.date)).toEqual([
+      '2026-11-22',
+      '2026-11-21',
+      '2026-11-23',
+    ]);
+    expect(hcLogs.every((l: any) => l.source === 'ai_agent')).toBe(true);
+  });
+
+  test('Health Connect 自動書き込みが失敗しても AI提案の体組成適用自体は成功する', async () => {
+    mockWriteBodyLogsBatchToHealthConnect.mockRejectedValueOnce(
+      new Error('Health Connect unavailable')
+    );
+
+    const payload: AiAgentProposalsPayload = {
+      proposalId: 'prop_body_hc_err_001',
+      updatedAt: '2026-11-24T09:00:00+09:00',
+      status: 'pending',
+      bodyComposition: [{ date: '2026-11-24', weight: 69.2 }],
+    };
+
+    const res = await applyAiAgentProposalToApp(payload);
+    expect(res.bodyCompositionTouched).toBe(true);
+    expect(mockBodyLogs['2026-11-24'].weight).toBe(69.2);
+    expect(mockWriteBodyLogsBatchToHealthConnect).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,7 +12,7 @@ import { getSettings, saveSetting } from '../../db/database';
 import { getWorkoutsWithStats, loadFullWorkoutData } from '../../db/repositories/workoutRepository';
 import { getAllBodyLogs } from '../../db/repositories/bodyRepository';
 import { getAllMealLogs } from '../../db/repositories/nutritionRepository';
-import { getWaterLogs } from '../../db/repositories/lifelogRepository';
+import { getWaterLogsSince } from '../../db/repositories/lifelogRepository';
 import type { MealLog } from '../../db/types';
 import type { BodyCompositionLog } from '../../types/bodyComposition';
 import { isTreadmillExercise } from '../../utils/exerciseUtils';
@@ -30,7 +30,6 @@ import {
   buildNutritionRecord,
   buildWorkoutRecords,
   formatLocalDateISO,
-  formatLocalDateSlash,
   groupRecordsByType,
   normalizeDateToISO,
   type HydrationWriteInput,
@@ -276,6 +275,30 @@ export const writeBodyLogToHealthConnect = async (
 };
 
 /**
+ * 複数の体組成ログを一括で Health Connect へ書き込む（Health Connect由来のログはスキップ）
+ */
+export const writeBodyLogsBatchToHealthConnect = async (
+  logs: (Partial<BodyCompositionLog> & { date: string })[],
+  options?: { force?: boolean }
+): Promise<number> => {
+  if (!logs || logs.length === 0) return 0;
+  try {
+    const ctx = await getWriteContext('writeBody', options?.force);
+    if (!ctx.ok) return 0;
+
+    const records = logs
+      .filter((log) => log && log.source !== 'health_connect')
+      .flatMap((log) => buildBodyCompositionRecords(log));
+    if (records.length === 0) return 0;
+
+    return await insertAllowedRecords(records, ctx.grantedSet);
+  } catch (error) {
+    console.warn('[HealthConnect] Failed to batch write body logs:', error);
+    return 0;
+  }
+};
+
+/**
  * 食事ログ1件を Health Connect へ書き込む
  */
 export const writeMealLogToHealthConnect = async (
@@ -367,10 +390,10 @@ export const deleteHealthConnectRecordsByClientIds = async (
 };
 
 /**
- * 直近 N 日間のローカル記録を Health Connect へ冪等に一括書き込みする
+ * 指定期間（days: null または 0 以下で全期間）のローカル記録を Health Connect へ冪等に一括書き込みする
  */
 export const pushRecentDataToHealthConnect = async (
-  days: number = 7
+  days: number | null = 30
 ): Promise<HealthWriteSummary> => {
   const summary: HealthWriteSummary = {
     workouts: 0,
@@ -392,12 +415,17 @@ export const pushRecentDataToHealthConnect = async (
     return summary;
   }
 
-  const safeDays = Math.max(1, Math.min(30, Math.round(days)));
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - (safeDays - 1));
-  cutoff.setHours(0, 0, 0, 0);
-  const cutoffISO = formatLocalDateISO(cutoff);
-  const cutoffMs = cutoff.getTime();
+  const isAllTime = days === null || !Number.isFinite(days) || days <= 0;
+  const safeDays = isAllTime ? null : Math.max(1, Math.round(days));
+  let cutoffISO: string | null = null;
+  let cutoffMs: number | null = null;
+  if (safeDays !== null) {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - (safeDays - 1));
+    cutoff.setHours(0, 0, 0, 0);
+    cutoffISO = formatLocalDateISO(cutoff);
+    cutoffMs = cutoff.getTime();
+  }
   const version = Date.now();
 
   // 1. ワークアウト
@@ -407,12 +435,15 @@ export const pushRecentDataToHealthConnect = async (
       ctx.grantedSet.has('ActiveCaloriesBurned:write')
     ) {
       const workouts = await getWorkoutsWithStats();
-      const recentWorkouts = workouts.filter((w) => {
-        const startMs = new Date(w.start_time).getTime();
-        return Number.isFinite(startMs)
-          ? startMs >= cutoffMs
-          : normalizeDateToISO(w.start_time) >= cutoffISO;
-      });
+      const recentWorkouts =
+        cutoffMs === null || cutoffISO === null
+          ? workouts
+          : workouts.filter((w) => {
+              const startMs = new Date(w.start_time).getTime();
+              return Number.isFinite(startMs)
+                ? startMs >= cutoffMs
+                : normalizeDateToISO(w.start_time) >= cutoffISO;
+            });
 
       const workoutRecords: HealthConnectRecord[] = [];
       let pendingWorkoutCount = 0;
@@ -465,9 +496,12 @@ export const pushRecentDataToHealthConnect = async (
       ctx.grantedSet.has('LeanBodyMass:write');
 
     if (canWriteAnyBody) {
-      const bodyLogs = await getAllBodyLogs(Math.max(safeDays * 2, 30));
+      const bodyLimit = safeDays === null ? null : Math.max(safeDays * 2, 100);
+      const bodyLogs = await getAllBodyLogs(bodyLimit);
       const recentBody = bodyLogs.filter(
-        (b) => normalizeDateToISO(b.date) >= cutoffISO && b.source !== 'health_connect'
+        (b) =>
+          b.source !== 'health_connect' &&
+          (cutoffISO === null || normalizeDateToISO(b.date) >= cutoffISO)
       );
 
       const bodyRecords: HealthConnectRecord[] = [];
@@ -497,7 +531,10 @@ export const pushRecentDataToHealthConnect = async (
   try {
     if (ctx.grantedSet.has('Nutrition:write')) {
       const allMeals = await getAllMealLogs();
-      const recentMeals = allMeals.filter((m) => normalizeDateToISO(m.date) >= cutoffISO);
+      const recentMeals =
+        cutoffISO === null
+          ? allMeals
+          : allMeals.filter((m) => normalizeDateToISO(m.date) >= cutoffISO);
       const nutritionRecords: HealthConnectRecord[] = [];
 
       for (const meal of recentMeals) {
@@ -522,24 +559,16 @@ export const pushRecentDataToHealthConnect = async (
     if (ctx.grantedSet.has('Hydration:write')) {
       const seenTs = new Set<number>();
       const hydrationRecords: HealthConnectRecord[] = [];
+      const waterLogs = await getWaterLogsSince(cutoffMs);
 
-      for (let i = 0; i < safeDays; i++) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const dateSlash = formatLocalDateSlash(d);
-        const dateISO = formatLocalDateISO(d);
-
-        const logsSlash = await getWaterLogs(dateSlash);
-        const logsISO = dateISO !== dateSlash ? await getWaterLogs(dateISO) : [];
-        for (const w of [...logsSlash, ...logsISO]) {
-          if (seenTs.has(w.timestamp)) continue;
-          seenTs.add(w.timestamp);
-          const rec = buildHydrationRecord(w, version);
-          if (rec) {
-            hydrationRecords.push(rec);
-          } else {
-            summary.skipped += 1;
-          }
+      for (const w of waterLogs) {
+        if (seenTs.has(w.timestamp)) continue;
+        seenTs.add(w.timestamp);
+        const rec = buildHydrationRecord(w, version);
+        if (rec) {
+          hydrationRecords.push(rec);
+        } else {
+          summary.skipped += 1;
         }
       }
 

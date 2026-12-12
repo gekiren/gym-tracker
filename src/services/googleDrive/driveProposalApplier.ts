@@ -17,6 +17,7 @@ import { Exercise, HabitItem, HabitLog, RoutineExercise, RoutineSet } from '../.
 import { useLifelogStore } from '../../store/lifelogStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { normalizeToDateISO } from '../obsidian/obsidianFormatter';
+import { writeBodyLogsBatchToHealthConnect } from '../health/healthWriter';
 import { withDriveTriggerSuppressed } from './driveSyncTrigger';
 import {
   AiAgentProposalsPayload,
@@ -1075,6 +1076,7 @@ export async function applyAiAgentProposalToApp(
       }
       let measurementsUpdated = false;
       let latestTouchedBodyDate: string | undefined;
+      const touchedBodyDates = new Set<string>();
 
       for (const entry of payload.bodyComposition) {
         if (!entry || typeof entry !== 'object' || !entry.date) continue;
@@ -1190,6 +1192,7 @@ export async function applyAiAgentProposalToApp(
         }
 
         bodyCompositionTouched = true;
+        touchedBodyDates.add(dateISO);
         if (!latestTouchedBodyDate || dateISO > latestTouchedBodyDate) {
           latestTouchedBodyDate = dateISO;
         }
@@ -1211,6 +1214,18 @@ export async function applyAiAgentProposalToApp(
           }
         } catch (err) {
           console.warn('[GoogleDriveSync] Failed to refresh bodyStore after proposal apply:', err);
+        }
+
+        // Health Connect 自動書き込み（設定ON時・Health Connect由来除外）
+        try {
+          const savedBodyLogs = (
+            await Promise.all(Array.from(touchedBodyDates).map((d) => getBodyLogByDate(d)))
+          ).filter((item): item is NonNullable<typeof item> => item !== null);
+          if (savedBodyLogs.length > 0) {
+            await writeBodyLogsBatchToHealthConnect(savedBodyLogs);
+          }
+        } catch (hcErr) {
+          console.warn('[HealthConnect] Auto body write after AI proposal apply failed:', hcErr);
         }
       }
     }

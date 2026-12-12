@@ -10,6 +10,22 @@ export const getWaterLogs = async (date: string): Promise<WaterLog[]> => {
   );
 };
 
+/**
+ * 指定タイムスタンプ以降（null / 未指定時は全期間）の水分ログを一括取得する
+ */
+export const getWaterLogsSince = async (cutoffMs?: number | null): Promise<WaterLog[]> => {
+  const conn = getDB();
+  if (typeof cutoffMs === 'number' && Number.isFinite(cutoffMs) && cutoffMs > 0) {
+    return await conn.getAllAsync<WaterLog>(
+      'SELECT * FROM water_logs WHERE timestamp >= ? ORDER BY timestamp ASC',
+      [cutoffMs]
+    );
+  }
+  return await conn.getAllAsync<WaterLog>(
+    'SELECT * FROM water_logs ORDER BY timestamp ASC'
+  );
+};
+
 export const addWaterLog = async (amount: number, timestamp: number, date: string, caffeine: number = 0): Promise<number> => {
   const conn = getDB();
   const res = await conn.runAsync(

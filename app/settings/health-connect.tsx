@@ -41,6 +41,13 @@ const INTERVAL_OPTIONS = [
   { label: '24時間', value: 1440 },
 ];
 
+const WRITE_PERIOD_OPTIONS: { label: string; shortLabel: string; days: number | null }[] = [
+  { label: '直近7日分', shortLabel: '7日', days: 7 },
+  { label: '直近30日分', shortLabel: '30日', days: 30 },
+  { label: '直近90日分', shortLabel: '90日', days: 90 },
+  { label: '全期間', shortLabel: '全期間', days: null },
+];
+
 export default function HealthConnectSettingsScreen() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -61,9 +68,13 @@ export default function HealthConnectSettingsScreen() {
   const [lastWriteSummary, setLastWriteSummary] = useState<HealthWriteSummary | null>(null);
   const [obsidianConfigured, setObsidianConfigured] = useState<boolean>(false);
   const [isGuideExpanded, setIsGuideExpanded] = useState<boolean>(false);
+  const [selectedWriteDays, setSelectedWriteDays] = useState<number | null>(30);
   const [syncSettings, setSyncSettings] = useState<HealthSyncSettings>(
     DEFAULT_HEALTH_SYNC_SETTINGS
   );
+
+  const selectedWritePeriod =
+    WRITE_PERIOD_OPTIONS.find((opt) => opt.days === selectedWriteDays) ?? WRITE_PERIOD_OPTIONS[1];
 
   useEffect(() => {
     checkStatus();
@@ -145,7 +156,7 @@ export default function HealthConnectSettingsScreen() {
         setHealthData(readRes.data);
       }
 
-      const writeRes = await pushRecentDataToHealthConnect(7);
+      const writeRes = await pushRecentDataToHealthConnect(selectedWriteDays);
       setLastWriteSummary(writeRes);
 
       const syncSt = await getHealthSyncSettings();
@@ -157,7 +168,10 @@ export default function HealthConnectSettingsScreen() {
 
       const writeMsg = `筋トレ ${writeRes.workouts}件 / 体組成 ${writeRes.body}件 / 食事 ${writeRes.nutrition}件 / 水分 ${writeRes.hydration}件`;
 
-      Alert.alert('双方向同期完了', `【読み込み】\n${readMsg}\n\n【書き込み（直近7日）】\n${writeMsg}`);
+      Alert.alert(
+        '双方向同期完了',
+        `【読み込み】\n${readMsg}\n\n【書き込み（${selectedWritePeriod.label}）】\n${writeMsg}`
+      );
     } catch (e: any) {
       Alert.alert('同期エラー', e?.message || '双方向同期中にエラーが発生しました。');
     } finally {
@@ -188,13 +202,13 @@ export default function HealthConnectSettingsScreen() {
   const handleManualWriteOnly = async () => {
     setIsSyncing(true);
     try {
-      const writeRes = await pushRecentDataToHealthConnect(7);
+      const writeRes = await pushRecentDataToHealthConnect(selectedWriteDays);
       setLastWriteSummary(writeRes);
       if (writeRes.errors.length > 0 && writeRes.workouts + writeRes.body + writeRes.nutrition + writeRes.hydration === 0) {
         Alert.alert('書き込みエラー', writeRes.errors.join('\n'));
       } else {
         Alert.alert(
-          '書き込み完了（直近7日分）',
+          `書き込み完了（${selectedWritePeriod.label}）`,
           `筋トレ: ${writeRes.workouts}件\n体組成: ${writeRes.body}件\n食事: ${writeRes.nutrition}件\n水分: ${writeRes.hydration}件`
         );
       }
@@ -492,8 +506,29 @@ export default function HealthConnectSettingsScreen() {
             <Text style={styles.cardTitle}>手動同期アクション</Text>
           </View>
           <Text style={styles.description}>
-            いつでも双方向同期（読込＋直近7日分の一括書込）または片方向の手動同期を実行できます。
+            いつでも双方向同期（読込＋選択期間の一括書込）または片方向の手動同期を実行できます。
           </Text>
+
+          <View style={styles.periodSelectorContainer}>
+            <Text style={styles.settingSubtext}>書き込み対象期間:</Text>
+            <View style={styles.intervalButtonRow}>
+              {WRITE_PERIOD_OPTIONS.map((opt) => {
+                const active = opt.days === selectedWriteDays;
+                return (
+                  <TouchableOpacity
+                    key={opt.shortLabel}
+                    style={[styles.periodChip, active && styles.intervalChipActive]}
+                    onPress={() => setSelectedWriteDays(opt.days)}
+                    disabled={isSyncing || !isAndroid}
+                  >
+                    <Text style={[styles.intervalChipText, active && styles.intervalChipTextActive]}>
+                      {opt.shortLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
           <TouchableOpacity
             style={[styles.primaryCtaButton, (isSyncing || !isAndroid) && styles.disabledButton]}
@@ -505,7 +540,9 @@ export default function HealthConnectSettingsScreen() {
             ) : (
               <>
                 <Ionicons name="sync-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={styles.primaryCtaText}>今すぐ双方向同期（読込＋直近7日分書込）</Text>
+                <Text style={styles.primaryCtaText}>
+                  {`今すぐ双方向同期（読込＋${selectedWritePeriod.label}書込）`}
+                </Text>
               </>
             )}
           </TouchableOpacity>
@@ -526,7 +563,7 @@ export default function HealthConnectSettingsScreen() {
               disabled={isSyncing || !isAndroid}
             >
               <Ionicons name="share-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
-              <Text style={styles.halfOutlineText}>直近7日分を書込</Text>
+              <Text style={styles.halfOutlineText}>{`${selectedWritePeriod.label}を書込`}</Text>
             </TouchableOpacity>
           </View>
 
@@ -812,6 +849,19 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
     },
     intervalContainer: {
       paddingBottom: 12,
+    },
+    periodSelectorContainer: {
+      marginBottom: 14,
+    },
+    periodChip: {
+      backgroundColor: colors.background,
+      borderRadius: 16,
+      paddingHorizontal: 14,
+      minHeight: 44,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     intervalButtonRow: {
       flexDirection: 'row',
