@@ -11,19 +11,17 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.90',
+  version: '2.3.91',
   title: {
-    ja: '🏋️ バーベル・スーパーセット用プレート計算 ＆ 結果保持機能',
-    en: '🏋️ Barbell Superset Calculator & State Persistence',
+    ja: '🎵 音楽プレイリスト・曲名タップ再生対応',
+    en: '🎵 Tap-to-Play for Playlists & Now Playing',
   },
   notes: {
     ja: [
-      'プレート計算機に「スーパーセット」モードを追加し、2つの重量間でプレートの付け外し枚数が最小になる組み合わせを自動算出できるようにしました。',
-      'バーとプレート計算機を閉じたり画面を切り替えたりしても、最後に計算したモード・バー重量・プレートや入力重量を保持し、ワンタップでリセットできる「クリア」ボタンも追加しました。',
+      'ワークアウト画面の音楽連携モーダルにて、一覧のプレイリスト名や再生中の曲名エリアをタップした際にもそのまま再生・一時停止を切り替えられるようにしました。',
     ],
     en: [
-      'Added a Superset mode to the Plate Calculator to find the plate setup requiring the fewest plate changes between two weights.',
-      'Preserves your last calculated mode, bar weight, plates, and superset inputs across modal closes and app restarts, with a Clear button to reset anytime.',
+      'You can now tap any playlist row or the Now Playing track card inside the workout music modal to start playback or toggle play/pause directly.',
     ],
   },
 };
