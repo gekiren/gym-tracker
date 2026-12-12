@@ -159,6 +159,7 @@
       "plate_calc_superset_no_extra": "共通プレートのまま（追加なし）",
       "plate_calc_superset_approx_note": "※ プレート単位に合わせて {{actual}}{{unit}} で計算しています",
       "plate_calc_superset_apply_short": "セットに反映",
+      "plate_calc_clear": "クリア",
       "alert_delete_set_error_title": "削除不可",
       "alert_delete_set_error_message": "チェックが入っているセットは削除できません。まずチェックを外してください。",
       "alert_delete_set_title": "セットの削除",

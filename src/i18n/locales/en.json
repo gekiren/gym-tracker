@@ -159,6 +159,7 @@
       "plate_calc_superset_no_extra": "Common plates only",
       "plate_calc_superset_approx_note": "* Adjusted to nearest achievable weight: {{actual}}{{unit}}",
       "plate_calc_superset_apply_short": "Apply",
+      "plate_calc_clear": "Clear",
       "alert_delete_set_error_title": "Cannot Delete",
       "alert_delete_set_error_message": "Completed sets cannot be deleted. Uncheck first.",
       "alert_delete_set_title": "Delete Set",

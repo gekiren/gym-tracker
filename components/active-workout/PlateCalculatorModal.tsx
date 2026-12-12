@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,15 @@ import {
   type PlateCountGroup,
   type SupersetWeightPlan,
 } from '../../src/utils/plateCalculatorUtils';
+import {
+  createDefaultPlateCalculatorState,
+  getCachedPlateCalculatorState,
+  loadPlateCalculatorStateFromDB,
+  savePlateCalculatorStateToDB,
+  setCachedPlateCalculatorState,
+  type PlateCalcMode,
+  type PlateCalculatorPersistedState,
+} from '../../src/utils/plateCalculatorStorage';
 
 interface PlateCalculatorModalProps {
   visible: boolean;
@@ -28,9 +37,8 @@ interface PlateCalculatorModalProps {
   onApply: (totalWeight: number) => void;
 }
 
-type PlateCalcMode = 'standard' | 'superset';
-
 const DECIMAL_INPUT_REGEX = /^\d{0,3}(\.\d{0,2})?$/;
+const DB_SAVE_DEBOUNCE_MS = 300;
 
 export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
   visible,
@@ -41,29 +49,119 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
   const { t } = useTranslation();
   const { colors } = useAppTheme();
 
-  const [mode, setMode] = useState<PlateCalcMode>('standard');
-  const [plateCalcBar, setPlateCalcBar] = useState(20);
-  const [platesOnOneSide, setPlatesOnOneSide] = useState<number[]>([]);
-  const [isCustomBar, setIsCustomBar] = useState(false);
-  const [customBarText, setCustomBarText] = useState('20');
+  const initialStateRef = useRef<PlateCalculatorPersistedState | null>(null);
+  if (!initialStateRef.current) {
+    initialStateRef.current = getCachedPlateCalculatorState(weightUnit);
+  }
+
+  const [mode, setMode] = useState<PlateCalcMode>(initialStateRef.current.mode);
+  const [plateCalcBar, setPlateCalcBar] = useState(initialStateRef.current.plateCalcBar);
+  const [platesOnOneSide, setPlatesOnOneSide] = useState<number[]>(
+    initialStateRef.current.platesOnOneSide
+  );
+  const [isCustomBar, setIsCustomBar] = useState(initialStateRef.current.isCustomBar);
+  const [customBarText, setCustomBarText] = useState(initialStateRef.current.customBarText);
 
   // Superset Mode State
-  const [weight1Text, setWeight1Text] = useState('');
-  const [weight2Text, setWeight2Text] = useState('');
+  const [weight1Text, setWeight1Text] = useState(initialStateRef.current.weight1Text);
+  const [weight2Text, setWeight2Text] = useState(initialStateRef.current.weight2Text);
 
-  // Initialize or reset when modal becomes visible or unit changes
+  const hasUserInteractedRef = useRef(false);
+  const prevWeightUnitRef = useRef(weightUnit);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const applyPersistedState = useCallback((next: PlateCalculatorPersistedState) => {
+    setMode(next.mode);
+    setPlateCalcBar(next.plateCalcBar);
+    setIsCustomBar(next.isCustomBar);
+    setCustomBarText(next.customBarText);
+    setPlatesOnOneSide(next.platesOnOneSide);
+    setWeight1Text(next.weight1Text);
+    setWeight2Text(next.weight2Text);
+  }, []);
+
+  // 初回マウント時にSQLiteから最後の計算状態を復元（復元前のユーザー編集は上書きしない）
   useEffect(() => {
-    if (visible) {
-      const defaultVal = weightUnit === 'lbs' ? 45 : 20;
-      setMode('standard');
-      setPlateCalcBar(defaultVal);
-      setCustomBarText(String(defaultVal));
-      setIsCustomBar(false);
-      setPlatesOnOneSide([]);
-      setWeight1Text('');
-      setWeight2Text('');
+    let cancelled = false;
+    loadPlateCalculatorStateFromDB(weightUnit).then((loaded) => {
+      if (!cancelled && loaded && !hasUserInteractedRef.current) {
+        applyPersistedState(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyPersistedState, weightUnit]);
+
+  // 単位設定（kg ⇄ lbs）が変更された場合のみ新しい単位に合わせてリセット
+  useEffect(() => {
+    if (prevWeightUnitRef.current !== weightUnit) {
+      prevWeightUnitRef.current = weightUnit;
+      const converted = createDefaultPlateCalculatorState(weightUnit, mode);
+      hasUserInteractedRef.current = true;
+      applyPersistedState(converted);
     }
-  }, [visible, weightUnit]);
+  }, [weightUnit, mode, applyPersistedState]);
+
+  const currentPersistedState: PlateCalculatorPersistedState = useMemo(
+    () => ({
+      mode,
+      weightUnit,
+      plateCalcBar,
+      isCustomBar,
+      customBarText,
+      platesOnOneSide,
+      weight1Text,
+      weight2Text,
+    }),
+    [mode, weightUnit, plateCalcBar, isCustomBar, customBarText, platesOnOneSide, weight1Text, weight2Text]
+  );
+
+  const latestStateRef = useRef(currentPersistedState);
+  latestStateRef.current = currentPersistedState;
+
+  // ユーザー操作後はメモリキャッシュを即時更新し、DBへデバウンス保存
+  useEffect(() => {
+    if (!hasUserInteractedRef.current) return;
+    setCachedPlateCalculatorState(currentPersistedState);
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      void savePlateCalculatorStateToDB(currentPersistedState);
+    }, DB_SAVE_DEBOUNCE_MS);
+  }, [currentPersistedState]);
+
+  // アンマウント時に未保存のデバウンスをフラッシュ
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        void savePlateCalculatorStateToDB(latestStateRef.current);
+      }
+    };
+  }, []);
+
+  const flushPersist = useCallback(() => {
+    if (!hasUserInteractedRef.current) return;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setCachedPlateCalculatorState(latestStateRef.current);
+    void savePlateCalculatorStateToDB(latestStateRef.current);
+  }, []);
+
+  const markInteracted = () => {
+    hasUserInteractedRef.current = true;
+  };
+
+  const handleClose = () => {
+    flushPersist();
+    onClose();
+  };
 
   const barPresets = getBarPresets(weightUnit);
   const availablePlates = getAvailablePlates(weightUnit);
@@ -71,6 +169,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
   const totalPlateWeight = plateCalcBar + platesOnOneSide.reduce((a, b) => a + b, 0) * 2;
 
   const handleApplyWeight = (weight: number) => {
+    flushPersist();
     onApply(weight);
     onClose();
   };
@@ -210,7 +309,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={handleClose}>
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.modalHeader}>
@@ -218,7 +317,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
               {t('ui.active_workout.plate_calc_title')}
             </Text>
             <TouchableOpacity
-              onPress={onClose}
+              onPress={handleClose}
               style={styles.closeBtn}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             >
@@ -237,7 +336,10 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                     styles.modeTab,
                     active && { backgroundColor: colors.primary },
                   ]}
-                  onPress={() => setMode(tab)}
+                  onPress={() => {
+                    markInteracted();
+                    setMode(tab);
+                  }}
                 >
                   <Text
                     style={[
@@ -273,54 +375,75 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
               </View>
             ) : (
               /* スーパーセット目標重量入力 */
-              <View style={styles.supersetInputRow}>
-                <View style={styles.supersetInputCol}>
-                  <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-                    {t('ui.active_workout.plate_calc_superset_weight1')} ({weightUnit})
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.supersetWeightInput,
-                      { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
-                    ]}
-                    keyboardType="decimal-pad"
-                    selectTextOnFocus
-                    placeholder={t('ui.active_workout.plate_calc_superset_weight_placeholder', {
-                      example: weightUnit === 'lbs' ? '95' : '27.5',
-                    })}
-                    placeholderTextColor={colors.textMuted}
-                    value={weight1Text}
-                    onChangeText={(val) => {
-                      if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
-                        setWeight1Text(val);
-                      }
-                    }}
-                  />
+              <View style={{ marginBottom: 14 }}>
+                <View style={styles.supersetInputRow}>
+                  <View style={styles.supersetInputCol}>
+                    <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                      {t('ui.active_workout.plate_calc_superset_weight1')} ({weightUnit})
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.supersetWeightInput,
+                        { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
+                      ]}
+                      keyboardType="decimal-pad"
+                      selectTextOnFocus
+                      placeholder={t('ui.active_workout.plate_calc_superset_weight_placeholder', {
+                        example: weightUnit === 'lbs' ? '95' : '27.5',
+                      })}
+                      placeholderTextColor={colors.textMuted}
+                      value={weight1Text}
+                      onChangeText={(val) => {
+                        if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
+                          markInteracted();
+                          setWeight1Text(val);
+                        }
+                      }}
+                    />
+                  </View>
+
+                  <View style={styles.supersetInputCol}>
+                    <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                      {t('ui.active_workout.plate_calc_superset_weight2')} ({weightUnit})
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.supersetWeightInput,
+                        { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
+                      ]}
+                      keyboardType="decimal-pad"
+                      selectTextOnFocus
+                      placeholder={t('ui.active_workout.plate_calc_superset_weight_placeholder', {
+                        example: weightUnit === 'lbs' ? '185' : '67.5',
+                      })}
+                      placeholderTextColor={colors.textMuted}
+                      value={weight2Text}
+                      onChangeText={(val) => {
+                        if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
+                          markInteracted();
+                          setWeight2Text(val);
+                        }
+                      }}
+                    />
+                  </View>
                 </View>
 
-                <View style={styles.supersetInputCol}>
-                  <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-                    {t('ui.active_workout.plate_calc_superset_weight2')} ({weightUnit})
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.supersetWeightInput,
-                      { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
-                    ]}
-                    keyboardType="decimal-pad"
-                    selectTextOnFocus
-                    placeholder={t('ui.active_workout.plate_calc_superset_weight_placeholder', {
-                      example: weightUnit === 'lbs' ? '185' : '67.5',
-                    })}
-                    placeholderTextColor={colors.textMuted}
-                    value={weight2Text}
-                    onChangeText={(val) => {
-                      if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
-                        setWeight2Text(val);
-                      }
-                    }}
-                  />
-                </View>
+                {(weight1Text !== '' || weight2Text !== '') && (
+                  <View style={styles.supersetClearRow}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        markInteracted();
+                        setWeight1Text('');
+                        setWeight2Text('');
+                      }}
+                      hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                    >
+                      <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '600' }}>
+                        {t('ui.active_workout.plate_calc_clear')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             )}
 
@@ -340,6 +463,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                       isActive && [styles.barBtnActive, { borderColor: colors.primary }],
                     ]}
                     onPress={() => {
+                      markInteracted();
                       setIsCustomBar(false);
                       setPlateCalcBar(w);
                     }}
@@ -363,6 +487,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                   isCustomBar && [styles.barBtnActive, { borderColor: colors.primary }],
                 ]}
                 onPress={() => {
+                  markInteracted();
                   setIsCustomBar(true);
                   setPlateCalcBar(parseFloat(customBarText) || 0);
                 }}
@@ -391,6 +516,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                 value={customBarText}
                 onChangeText={(val) => {
                   if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
+                    markInteracted();
                     setCustomBarText(val);
                     setPlateCalcBar(val !== '' && val !== '.' ? parseFloat(val) : 0);
                   }
@@ -409,7 +535,10 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                       return (
                         <TouchableOpacity
                           key={i}
-                          onPress={() => setPlatesOnOneSide((prev) => prev.filter((_, index) => index !== i))}
+                          onPress={() => {
+                            markInteracted();
+                            setPlatesOnOneSide((prev) => prev.filter((_, index) => index !== i));
+                          }}
                           activeOpacity={0.7}
                           hitSlop={{ top: slopY, bottom: slopY, left: 4, right: 4 }}
                           style={[
@@ -426,16 +555,35 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                   <Text style={[styles.sectionTitle, { color: colors.textMuted, marginBottom: 0 }]}>
                     {t('ui.active_workout.plate_calc_add_plates')}
                   </Text>
-                  <TouchableOpacity
-                    onPress={() => setPlatesOnOneSide((prev) => prev.slice(0, -1))}
-                    disabled={platesOnOneSide.length === 0}
-                    style={styles.undoBtn}
-                    hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-                  >
-                    <Text style={{ color: platesOnOneSide.length > 0 ? colors.danger : colors.textMuted, fontWeight: '600' }}>
-                      {t('ui.active_workout.plate_calc_undo')}
-                    </Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    {platesOnOneSide.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          markInteracted();
+                          setPlatesOnOneSide([]);
+                        }}
+                        style={styles.undoBtn}
+                        hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                      >
+                        <Text style={{ color: colors.textMuted, fontWeight: '600' }}>
+                          {t('ui.active_workout.plate_calc_clear')}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      onPress={() => {
+                        markInteracted();
+                        setPlatesOnOneSide((prev) => prev.slice(0, -1));
+                      }}
+                      disabled={platesOnOneSide.length === 0}
+                      style={styles.undoBtn}
+                      hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                    >
+                      <Text style={{ color: platesOnOneSide.length > 0 ? colors.danger : colors.textMuted, fontWeight: '600' }}>
+                        {t('ui.active_workout.plate_calc_undo')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
@@ -443,7 +591,10 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                     <TouchableOpacity
                       key={w}
                       style={[styles.plateBtn, { borderColor: colors.border }]}
-                      onPress={() => setPlatesOnOneSide((prev) => [...prev, w])}
+                      onPress={() => {
+                        markInteracted();
+                        setPlatesOnOneSide((prev) => [...prev, w]);
+                      }}
                     >
                       <Text style={[styles.plateBtnText, { color: colors.text }]}>+ {w}</Text>
                     </TouchableOpacity>
@@ -663,8 +814,9 @@ const styles = StyleSheet.create({
   plateBtnText: { fontWeight: 'bold', fontSize: 14 },
   applyBtn: { minHeight: 48, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   applyBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  supersetInputRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  supersetInputRow: { flexDirection: 'row', gap: 10 },
   supersetInputCol: { flex: 1 },
+  supersetClearRow: { alignItems: 'flex-end', marginTop: 6 },
   inputLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
   supersetWeightInput: {
     minHeight: 46,
