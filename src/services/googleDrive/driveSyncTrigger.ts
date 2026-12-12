@@ -1,8 +1,10 @@
 type TriggerFn = (reason: string, delayMs?: number) => void;
 type FlushFn = (reason?: string) => Promise<void>;
+type DisconnectFn = () => Promise<void>;
 
 let triggerHandler: TriggerFn | null = null;
 let flushHandler: FlushFn | null = null;
+let disconnectHandler: DisconnectFn | null = null;
 let suppressionDepth = 0;
 
 /**
@@ -11,9 +13,13 @@ let suppressionDepth = 0;
 export function registerDriveSyncHandlers(handlers: {
   triggerDebounced: TriggerFn;
   flushPending: FlushFn;
+  disconnectDrive?: DisconnectFn;
 }) {
   triggerHandler = handlers.triggerDebounced;
   flushHandler = handlers.flushPending;
+  if (handlers.disconnectDrive) {
+    disconnectHandler = handlers.disconnectDrive;
+  }
 }
 
 /**
@@ -46,4 +52,12 @@ export function triggerDebouncedDriveUpload(reason: string, delayMs: number = 10
 export async function flushPendingDriveUpload(reason: string = 'background'): Promise<void> {
   if (!flushHandler) return;
   await flushHandler(reason);
+}
+
+/**
+ * Googleアカウントのサインアウト時に Drive 連携状態も安全にリセットする
+ */
+export async function notifyDriveAccountDisconnected(): Promise<void> {
+  if (!disconnectHandler) return;
+  await disconnectHandler();
 }

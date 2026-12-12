@@ -1,7 +1,10 @@
+import { Platform } from 'react-native';
 import * as accountSyncService from '../src/services/accountSyncService';
 import {
   authorizeGoogleDrive,
   createDriveFolder,
+  ensureDriveFolder,
+  formatGoogleDriveAuthError,
   getDriveAccessToken,
   GOOGLE_DRIVE_SCOPE,
   listDriveFolders,
@@ -29,6 +32,8 @@ import {
 } from '../src/services/googleDrive/types';
 import {
   checkDriveForProposals,
+  connectGoogleDriveAccount,
+  disconnectGoogleDriveAccount,
   saveAgentGuideToDriveFolder,
   selectDriveSyncFolder,
 } from '../src/services/googleDriveSyncService';
@@ -124,11 +129,17 @@ jest.mock('../src/store/bodyStore', () => ({
 jest.mock('../src/store/lifelogStore', () => {
   const loadRoutineData = jest.fn().mockResolvedValue(undefined);
   const loadTimeData = jest.fn().mockResolvedValue(undefined);
+  const loadHabitItems = jest.fn().mockResolvedValue(undefined);
+  const loadHabits = jest.fn().mockResolvedValue(undefined);
+  const resolveActiveDate = jest.fn(() => '2026-11-16');
   return {
     useLifelogStore: {
       getState: () => ({
         loadRoutineData,
         loadTimeData,
+        loadHabitItems,
+        loadHabits,
+        resolveActiveDate,
       }),
     },
   };
@@ -152,6 +163,7 @@ jest.mock('../src/store/settingsStore', () => {
 
 describe('Google Drive AI双方向同期ロジック', () => {
   beforeEach(() => {
+    Platform.OS = 'android';
     for (const k of Object.keys(mockSavedSettings)) {
       delete mockSavedSettings[k];
     }
@@ -464,10 +476,12 @@ describe('Google Drive AI双方向同期ロジック', () => {
     }
   });
 
-  test('drive.file のみ付与済みのアカウントは addScopes でフル Drive スコープへ昇格する', async () => {
+  test('GOOGLE_DRIVE_SCOPE は drive.file であり、未付与アカウントには addScopes で drive.file を要求する', async () => {
+    expect(GOOGLE_DRIVE_SCOPE).toBe('https://www.googleapis.com/auth/drive.file');
+
     let currentUser: any = {
       user: { email: 'trainer@example.com' },
-      scopes: ['email', 'profile', 'https://www.googleapis.com/auth/drive.file'],
+      scopes: ['email', 'profile'],
     };
 
     const upgradedUser = {
@@ -486,7 +500,7 @@ describe('Google Drive AI双方向同期ロジック', () => {
         hasPlayServices: jest.fn(async () => true),
         getCurrentUser: jest.fn(() => currentUser),
         addScopes: addScopesMock,
-        getTokens: jest.fn(async () => ({ accessToken: 'upgraded_token' })),
+        getTokens: jest.fn(async () => ({ accessToken: 'drive_file_token' })),
       },
     });
 
@@ -496,6 +510,156 @@ describe('Google Drive AI双方向同期ロジック', () => {
       expect(addScopesMock).toHaveBeenCalledWith({
         scopes: [GOOGLE_DRIVE_SCOPE],
       });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('drive.file 付与済みアカウントは addScopes を呼ばずに認可を完了し、iOS 環境はガードされる', async () => {
+    const addScopesMock = jest.fn();
+    const spy = jest.spyOn(accountSyncService, 'getGoogleSigninModule').mockReturnValue({
+      GoogleSignin: {
+        configure: jest.fn(),
+        hasPlayServices: jest.fn(async () => true),
+        getCurrentUser: jest.fn(() => ({
+          user: { email: 'trainer@example.com' },
+          scopes: ['email', 'profile', 'https://www.googleapis.com/auth/drive.file'],
+        })),
+        addScopes: addScopesMock,
+        getTokens: jest.fn(async () => ({ accessToken: 'drive_file_ok' })),
+      },
+    });
+
+    try {
+      const androidRes = await authorizeGoogleDrive();
+      expect(androidRes.success).toBe(true);
+      expect(addScopesMock).not.toHaveBeenCalled();
+
+      Platform.OS = 'ios';
+      const iosRes = await authorizeGoogleDrive();
+      expect(iosRes.success).toBe(false);
+      expect(iosRes.error).toContain('iOS');
+    } finally {
+      Platform.OS = 'android';
+      spy.mockRestore();
+    }
+  });
+
+  test('認証キャンセル時は cancelled を返し lastError を保存せず、各種認証エラーは可読メッセージへ変換される', async () => {
+    const spy = jest.spyOn(accountSyncService, 'getGoogleSigninModule').mockReturnValue({
+      GoogleSignin: {
+        configure: jest.fn(),
+        hasPlayServices: jest.fn(async () => true),
+        getCurrentUser: jest.fn(() => null),
+        signIn: jest.fn(async () => ({ type: 'cancelled' })),
+      },
+    });
+
+    try {
+      const cancelRes = await connectGoogleDriveAccount();
+      expect(cancelRes.success).toBe(false);
+      expect(cancelRes.cancelled).toBe(true);
+      expect(cancelRes.error).toBeUndefined();
+      expect(mockSavedSettings['google_drive_sync_settings']).toBeUndefined();
+
+      expect(
+        formatGoogleDriveAuthError({ code: '10', message: 'DEVELOPER_ERROR' })
+      ).toContain('Google認証の設定エラー');
+      expect(
+        formatGoogleDriveAuthError({ code: '7', message: 'NETWORK_ERROR' })
+      ).toContain('ネットワークに接続できません');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('ensureDriveFolder はリネーム済み既存IDを維持し、403/404 時はアプリ専用フォルダへフォールバックする', async () => {
+    const spy = jest.spyOn(accountSyncService, 'getGoogleSigninModule').mockReturnValue({
+      GoogleSignin: {
+        configure: jest.fn(),
+        hasPlayServices: jest.fn(async () => true),
+        getCurrentUser: jest.fn(() => ({
+          user: { email: 'trainer@example.com' },
+          scopes: ['email', 'profile', GOOGLE_DRIVE_SCOPE],
+        })),
+        getTokens: jest.fn(async () => ({ accessToken: 'drive_token_ok' })),
+      },
+    });
+
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      // 1. 既知IDがリネームされていても有効フォルダなら維持
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'fld_renamed',
+          name: 'RenamedByUser',
+          trashed: false,
+          mimeType: 'application/vnd.google-apps.folder',
+        }),
+      })
+      // 2. 既知IDが 403 -> 検索 0件 -> 新規作成へフォールバック
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        text: async () => JSON.stringify({ error: { message: 'Insufficient Permission' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'fld_app_created', name: 'TreNote_AI_Sync' }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      const keptId = await ensureDriveFolder('TreNote_AI_Sync', 'fld_renamed', false);
+      expect(keptId).toBe('fld_renamed');
+
+      const fallbackId = await ensureDriveFolder('TreNote_AI_Sync', 'fld_foreign', false);
+      expect(fallbackId).toBe('fld_app_created');
+    } finally {
+      global.fetch = originalFetch;
+      spy.mockRestore();
+    }
+  });
+
+  test('disconnectGoogleDriveAccount および signOutGoogle で Drive 連携設定がリセットされる', async () => {
+    mockSavedSettings['google_drive_sync_settings'] = JSON.stringify({
+      ...DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS,
+      enabled: true,
+      connectedEmail: 'trainer@example.com',
+      folderId: 'fld_1',
+      folderPath: 'マイドライブ / TreNote_AI_Sync',
+      lastError: 'old error',
+    });
+
+    await disconnectGoogleDriveAccount();
+    let stored = JSON.parse(mockSavedSettings['google_drive_sync_settings']);
+    expect(stored.enabled).toBe(false);
+    expect(stored.connectedEmail).toBeUndefined();
+    expect(stored.folderId).toBeUndefined();
+    expect(stored.lastError).toBeUndefined();
+
+    mockSavedSettings['google_drive_sync_settings'] = JSON.stringify({
+      ...DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS,
+      enabled: true,
+      connectedEmail: 'trainer@example.com',
+      folderId: 'fld_2',
+    });
+
+    const spy = jest.spyOn(accountSyncService, 'getGoogleSigninModule').mockReturnValue(null);
+    try {
+      await accountSyncService.signOutGoogle();
+      stored = JSON.parse(mockSavedSettings['google_drive_sync_settings']);
+      expect(stored.enabled).toBe(false);
+      expect(stored.connectedEmail).toBeUndefined();
     } finally {
       spy.mockRestore();
     }

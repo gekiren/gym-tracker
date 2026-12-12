@@ -2,6 +2,7 @@ import { NativeModules, TurboModuleRegistry } from 'react-native';
 import { getSettings, saveSetting } from '../db/database';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore, GoogleUserProfile } from '../store/authStore';
+import { notifyDriveAccountDisconnected } from './googleDrive/driveSyncTrigger';
 
 // ============================================================================
 // 共通アカウント基盤設定（他の自作アプリへ流用する際は APP_ID のみ変更）
@@ -493,4 +494,10 @@ export async function signOutGoogle(): Promise<void> {
   await saveSetting('google_user_profile', '');
   await saveSetting('google_last_synced_at', '');
   useAuthStore.getState().clearAuth();
+
+  try {
+    await notifyDriveAccountDisconnected();
+  } catch (err) {
+    console.warn('Drive disconnect cleanup warning:', err);
+  }
 }

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -22,6 +23,7 @@ import {
   checkDriveForProposals,
   connectGoogleDriveAccount,
   createAndSelectDriveFolder,
+  disconnectGoogleDriveAccount,
   dismissPendingProposal,
   DRIVE_FILES,
   importProposalsFromLocalFile,
@@ -94,8 +96,16 @@ export default function GoogleDriveSyncSettingsScreen() {
   }, []);
 
   const isBusy = activity !== 'idle' || isConnecting;
+  const isIosUnsupported = Platform.OS === 'ios';
 
   const handleConnect = async () => {
+    if (isIosUnsupported) {
+      Alert.alert(
+        'iOS版は準備中です',
+        '現在 iOS 版の Google ドライブ連携は準備中です。端末やファイルアプリから JSON を直接読み込む機能はご利用いただけます。'
+      );
+      return;
+    }
     setIsConnecting(true);
     try {
       const res = await connectGoogleDriveAccount();
@@ -104,12 +114,40 @@ export default function GoogleDriveSyncSettingsScreen() {
           '連携完了',
           `Googleドライブ (${res.email || '認証済み'}) と同期フォルダの準備が完了しました。`
         );
-      } else if (res.error) {
+      } else if (!res.cancelled && res.error) {
         Alert.alert('連携エラー', res.error);
       }
     } finally {
       setIsConnecting(false);
     }
+  };
+
+  const handleDisconnect = () => {
+    Alert.alert(
+      'Googleドライブ連携を解除',
+      'Googleドライブとの同期連携を解除しますか？\n（※アプリ内のトレーニング記録・AI提案履歴・ドライブ上のファイルは削除されません）',
+      [
+        { text: 'キャンセル', style: 'cancel' },
+        {
+          text: '連携を解除',
+          style: 'destructive',
+          onPress: async () => {
+            await disconnectGoogleDriveAccount();
+          },
+        },
+      ]
+    );
+  };
+
+  const handleToggleEnabled = (value: boolean) => {
+    if (value && !settings.connectedEmail) {
+      Alert.alert(
+        'Googleドライブ未連携',
+        '自動同期を有効にするには、先に「Googleドライブと連携する」からGoogleアカウントを接続してください。'
+      );
+      return;
+    }
+    void saveDriveSyncSettings({ enabled: value });
   };
 
   const handleManualUpload = async () => {
@@ -333,6 +371,21 @@ export default function GoogleDriveSyncSettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {/* ── iOS版非対応（準備中）案内バナー ── */}
+        {isIosUnsupported && (
+          <View style={[styles.card, styles.warningCard]}>
+            <View style={styles.cardHeaderRow}>
+              <Ionicons name="information-circle-outline" size={20} color="#f59e0b" />
+              <Text style={[styles.cardTitle, { color: '#f59e0b' }]}>
+                iOS版 Googleドライブ連携は準備中です
+              </Text>
+            </View>
+            <Text style={styles.helperText}>
+              現在 Google ドライブ自動同期は Android 版で先行対応しています。iOS では下の「端末やDriveからJSONファイルを直接選択して読み込む」から AI 提案の反映が可能です。
+            </Text>
+          </View>
+        )}
+
         {/* ── 復元保護バナー ── */}
         {restorePause?.paused && (
           <View style={[styles.card, styles.warningCard]}>
@@ -458,9 +511,10 @@ export default function GoogleDriveSyncSettingsScreen() {
             style={[
               styles.primaryButton,
               settings.connectedEmail ? styles.outlinePrimaryButton : null,
+              isIosUnsupported ? styles.disabledButton : null,
             ]}
             onPress={handleConnect}
-            disabled={isBusy}
+            disabled={isBusy || isIosUnsupported}
           >
             {isConnecting ? (
               <ActivityIndicator size="small" color={settings.connectedEmail ? colors.primary : '#fff'} />
@@ -478,22 +532,43 @@ export default function GoogleDriveSyncSettingsScreen() {
 
           <View style={styles.rowButtons}>
             <TouchableOpacity
-              style={[styles.rowButton, styles.secondaryButton]}
+              style={[
+                styles.rowButton,
+                styles.secondaryButton,
+                isIosUnsupported ? styles.disabledButton : null,
+              ]}
               onPress={handleManualUpload}
-              disabled={isBusy}
+              disabled={isBusy || isIosUnsupported}
             >
               <Ionicons name="cloud-upload-outline" size={16} color={colors.text} />
               <Text style={styles.secondaryButtonText}>今すぐ送信</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.rowButton, styles.secondaryButton]}
+              style={[
+                styles.rowButton,
+                styles.secondaryButton,
+                isIosUnsupported ? styles.disabledButton : null,
+              ]}
               onPress={handleManualCheck}
-              disabled={isBusy}
+              disabled={isBusy || isIosUnsupported}
             >
               <Ionicons name="cloud-download-outline" size={16} color={colors.text} />
               <Text style={styles.secondaryButtonText}>AI提案を確認</Text>
             </TouchableOpacity>
           </View>
+
+          {settings.connectedEmail && (
+            <TouchableOpacity
+              style={styles.textLinkButton}
+              onPress={handleDisconnect}
+              disabled={isBusy}
+            >
+              <Ionicons name="unlink-outline" size={15} color="#f87171" />
+              <Text style={[styles.textLinkLabel, { color: '#f87171' }]}>
+                Googleドライブ連携を解除
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={styles.textLinkButton}
@@ -501,7 +576,9 @@ export default function GoogleDriveSyncSettingsScreen() {
             disabled={isBusy}
           >
             <Ionicons name="document-attach-outline" size={15} color={colors.textMuted} />
-            <Text style={styles.textLinkLabel}>端末やDriveからJSONファイルを直接選択して読み込む</Text>
+            <Text style={styles.textLinkLabel}>
+              端末やDriveからJSONファイルを直接選択して読み込む（別ファイル保存時）
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -516,7 +593,8 @@ export default function GoogleDriveSyncSettingsScreen() {
             </View>
             <Switch
               value={settings.enabled}
-              onValueChange={(v) => { void saveDriveSyncSettings({ enabled: v }); }}
+              onValueChange={handleToggleEnabled}
+              disabled={isIosUnsupported}
               trackColor={{ false: colors.border, true: colors.primary }}
             />
           </View>
@@ -611,12 +689,12 @@ export default function GoogleDriveSyncSettingsScreen() {
               </View>
             </View>
             <TouchableOpacity
-              style={styles.secondaryButton}
+              style={[styles.secondaryButton, isIosUnsupported ? styles.disabledButton : null]}
               onPress={handleOpenFolderPicker}
-              disabled={isBusy}
+              disabled={isBusy || isIosUnsupported}
             >
               <Ionicons name="folder-outline" size={16} color={colors.text} />
-              <Text style={styles.secondaryButtonText}>Googleドライブからフォルダを選択</Text>
+              <Text style={styles.secondaryButtonText}>アプリ用フォルダを選択・新規作成</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -673,9 +751,9 @@ export default function GoogleDriveSyncSettingsScreen() {
             <Text style={styles.fileSpecItem}>• {DRIVE_FILES.GUIDE_MD}（AI用仕様書）</Text>
           </View>
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={[styles.primaryButton, isIosUnsupported ? styles.disabledButton : null]}
             onPress={handleSaveGuideToDrive}
-            disabled={isBusy}
+            disabled={isBusy || isIosUnsupported}
           >
             <Text style={styles.primaryButtonText}>
               指定フォルダに指示MD（{DRIVE_FILES.GUIDE_MD}）を保存
@@ -726,7 +804,7 @@ export default function GoogleDriveSyncSettingsScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { maxHeight: '88%' }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.cardTitle}>Googleドライブからフォルダ選択</Text>
+              <Text style={styles.cardTitle}>アプリ用ドライブフォルダ選択</Text>
               <TouchableOpacity
                 onPress={() => setShowFolderModal(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -786,7 +864,7 @@ export default function GoogleDriveSyncSettingsScreen() {
                 <Text style={styles.emptyFolderText}>
                   {folderSearch.trim()
                     ? '一致するフォルダがありません'
-                    : 'この階層にサブフォルダはありません'}
+                    : 'アプリが作成したフォルダはまだありません（下から新規作成できます）'}
                 </Text>
               ) : (
                 filteredFolderItems.map((folder) => {
@@ -865,7 +943,7 @@ export default function GoogleDriveSyncSettingsScreen() {
               </TouchableOpacity>
             ) : (
               <Text style={styles.metaText}>
-                マイドライブ内のフォルダを選択、または新規作成してください（フォルダ名をタップすると中を開きます）。
+                セキュリティ制限（drive.file）により、TreNote が作成した専用フォルダのみ表示されます。下の入力欄から新規作成するか、作成済みフォルダを選択してください。
               </Text>
             )}
           </View>
@@ -1048,6 +1126,9 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       backgroundColor: 'transparent',
       borderWidth: 1,
       borderColor: colors.primary,
+    },
+    disabledButton: {
+      opacity: 0.45,
     },
     primaryButtonText: {
       color: '#ffffff',

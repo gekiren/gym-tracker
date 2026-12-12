@@ -1,10 +1,12 @@
+import { Platform } from 'react-native';
 import {
   configureGoogleSignIn,
   getGoogleSigninModule,
   runGoogleSigninExclusive,
 } from '../accountSyncService';
 
-export const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+export const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const FULL_GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const DRIVE_AUTH_SCOPES = ['email', 'profile', GOOGLE_DRIVE_SCOPE];
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -26,7 +28,8 @@ function hasDriveScope(scopes?: string[] | null): boolean {
   return scopes.some(
     (s) =>
       s === GOOGLE_DRIVE_SCOPE ||
-      s === 'https://www.googleapis.com/auth/drive' ||
+      s === FULL_GOOGLE_DRIVE_SCOPE ||
+      s.endsWith('/auth/drive.file') ||
       s.endsWith('/auth/drive')
   );
 }
@@ -36,11 +39,75 @@ function isMissingAccountEmailError(err: any): boolean {
   return msg.includes('name must not be empty');
 }
 
+function isGoogleSigninCancelled(err: any, pkg?: any): boolean {
+  const code = String(err?.code ?? '');
+  const cancelledCode = String(pkg?.statusCodes?.SIGN_IN_CANCELLED ?? 'SIGN_IN_CANCELLED');
+  if (code === cancelledCode || code === 'SIGN_IN_CANCELLED' || code === '12501') {
+    return true;
+  }
+  const msg = String(err?.message || err || '').toLowerCase();
+  return msg.includes('cancel');
+}
+
+export function formatGoogleDriveAuthError(err: any, pkg?: any): string {
+  const rawCode = String(err?.code ?? '').toUpperCase();
+  const rawMsg = String(err?.message || err || '');
+  const lower = rawMsg.toLowerCase();
+
+  if (
+    rawCode === '10' ||
+    rawCode === 'DEVELOPER_ERROR' ||
+    lower.includes('developer_error')
+  ) {
+    return 'Google認証の設定エラー（アプリ署名またはクライアント設定の不一致）が発生しました。最新ビルドへの更新をご確認ください。';
+  }
+
+  if (
+    rawCode === '7' ||
+    rawCode === 'NETWORK_ERROR' ||
+    lower.includes('network') ||
+    lower.includes('timed out') ||
+    lower.includes('failed to fetch')
+  ) {
+    return 'ネットワークに接続できません。通信環境を確認して再試行してください。';
+  }
+
+  if (
+    rawCode === String(pkg?.statusCodes?.PLAY_SERVICES_NOT_AVAILABLE ?? 'PLAY_SERVICES_NOT_AVAILABLE').toUpperCase() ||
+    lower.includes('play services')
+  ) {
+    return 'Google Play 開発者サービスが利用できないか更新が必要です。';
+  }
+
+  if (
+    lower.includes('access_denied') ||
+    lower.includes('permission') ||
+    lower.includes('unverified') ||
+    lower.includes('insufficient')
+  ) {
+    return 'Googleドライブへのアクセス権限が確認できません。設定画面から再連携をお試しください。';
+  }
+
+  const codePrefix = err?.code ? `[${err.code}] ` : '';
+  return `${codePrefix}${rawMsg || 'Googleドライブ連携に失敗しました'}`;
+}
+
+const IOS_UNSUPPORTED_DRIVE_MSG =
+  '現在 iOS 版 Google ドライブ連携は準備中です（Android 版で先行対応しています）。';
+
 async function authorizeGoogleDriveUnlocked(): Promise<{
   success: boolean;
   email?: string;
   error?: string;
+  cancelled?: boolean;
 }> {
+  if (Platform.OS === 'ios') {
+    return {
+      success: false,
+      error: IOS_UNSUPPORTED_DRIVE_MSG,
+    };
+  }
+
   const pkg = getGoogleSigninModule();
   if (!pkg) {
     return {
@@ -62,7 +129,7 @@ async function authorizeGoogleDriveUnlocked(): Promise<{
       }
       const res = await pkg.GoogleSignin.signIn();
       if (res?.type === 'cancelled') {
-        return { success: false, error: 'Googleログインがキャンセルされました' };
+        return { success: false, cancelled: true };
       }
       currentUser = res?.data ?? pkg.GoogleSignin.getCurrentUser();
     }
@@ -78,7 +145,7 @@ async function authorizeGoogleDriveUnlocked(): Promise<{
       if (scopeRes?.type === 'cancelled') {
         return {
           success: false,
-          error: 'Googleドライブのアクセス許可がキャンセルされました',
+          cancelled: true,
         };
       }
       currentUser = pkg.GoogleSignin.getCurrentUser() ?? scopeRes?.data ?? currentUser;
@@ -92,7 +159,7 @@ async function authorizeGoogleDriveUnlocked(): Promise<{
         if (reRes?.type === 'cancelled') {
           return {
             success: false,
-            error: 'Googleドライブのアクセス許可がキャンセルされました',
+            cancelled: true,
           };
         }
         currentUser = reRes?.data ?? pkg.GoogleSignin.getCurrentUser();
@@ -110,7 +177,7 @@ async function authorizeGoogleDriveUnlocked(): Promise<{
         }
         const reRes = await pkg.GoogleSignin.signIn();
         if (reRes?.type === 'cancelled') {
-          return { success: false, error: 'Googleログインがキャンセルされました' };
+          return { success: false, cancelled: true };
         }
         currentUser = reRes?.data ?? pkg.GoogleSignin.getCurrentUser();
         tokens = await pkg.GoogleSignin.getTokens();
@@ -131,10 +198,15 @@ async function authorizeGoogleDriveUnlocked(): Promise<{
       email: currentUser?.user?.email,
     };
   } catch (error: any) {
-    const code = error?.code ? `[${error.code}] ` : '';
+    if (isGoogleSigninCancelled(error, pkg)) {
+      return {
+        success: false,
+        cancelled: true,
+      };
+    }
     return {
       success: false,
-      error: `${code}${error?.message || 'Googleドライブ連携に失敗しました'}`,
+      error: formatGoogleDriveAuthError(error, pkg),
     };
   }
 }
@@ -146,6 +218,7 @@ export function authorizeGoogleDrive(): Promise<{
   success: boolean;
   email?: string;
   error?: string;
+  cancelled?: boolean;
 }> {
   return runGoogleSigninExclusive(() => authorizeGoogleDriveUnlocked());
 }
@@ -153,7 +226,14 @@ export function authorizeGoogleDrive(): Promise<{
 async function getDriveAccessTokenUnlocked(options?: {
   interactive?: boolean;
   forceRefresh?: boolean;
-}): Promise<{ accessToken: string | null; email?: string; error?: string }> {
+}): Promise<{ accessToken: string | null; email?: string; error?: string; cancelled?: boolean }> {
+  if (Platform.OS === 'ios') {
+    return {
+      accessToken: null,
+      error: IOS_UNSUPPORTED_DRIVE_MSG,
+    };
+  }
+
   const pkg = getGoogleSigninModule();
   if (!pkg) {
     return { accessToken: null, error: 'Google Sign-Inモジュールが未対応です' };
@@ -180,7 +260,7 @@ async function getDriveAccessTokenUnlocked(options?: {
     ) {
       const auth = await authorizeGoogleDriveUnlocked();
       if (!auth.success) {
-        return { accessToken: null, error: auth.error };
+        return { accessToken: null, error: auth.error, cancelled: auth.cancelled };
       }
       currentUser = pkg.GoogleSignin.getCurrentUser();
     }
@@ -226,9 +306,15 @@ async function getDriveAccessTokenUnlocked(options?: {
       email: currentUser.user?.email,
     };
   } catch (error: any) {
+    if (isGoogleSigninCancelled(error, pkg)) {
+      return {
+        accessToken: null,
+        cancelled: true,
+      };
+    }
     return {
       accessToken: null,
-      error: error?.message || 'トークン取得エラー',
+      error: formatGoogleDriveAuthError(error, pkg),
     };
   }
 }
@@ -239,8 +325,15 @@ async function getDriveAccessTokenUnlocked(options?: {
 export function getDriveAccessToken(options?: {
   interactive?: boolean;
   forceRefresh?: boolean;
-}): Promise<{ accessToken: string | null; email?: string; error?: string }> {
+}): Promise<{ accessToken: string | null; email?: string; error?: string; cancelled?: boolean }> {
   return runGoogleSigninExclusive(() => getDriveAccessTokenUnlocked(options));
+}
+
+export class DriveAuthCancelledError extends Error {
+  constructor() {
+    super('Googleログインがキャンセルされました');
+    this.name = 'DriveAuthCancelledError';
+  }
 }
 
 async function fetchDriveWithRetry(
@@ -249,6 +342,9 @@ async function fetchDriveWithRetry(
   interactive = false
 ): Promise<Response> {
   const tokenRes = await getDriveAccessToken({ interactive });
+  if (tokenRes.cancelled) {
+    throw new DriveAuthCancelledError();
+  }
   if (!tokenRes.accessToken) {
     throw new Error(tokenRes.error || 'Google Drive未認証です');
   }
@@ -265,6 +361,9 @@ async function fetchDriveWithRetry(
       interactive,
       forceRefresh: true,
     });
+    if (refreshed.cancelled) {
+      throw new DriveAuthCancelledError();
+    }
     if (refreshed.accessToken) {
       res = await doFetch(refreshed.accessToken);
     }
@@ -273,14 +372,28 @@ async function fetchDriveWithRetry(
 }
 
 async function parseDriveError(res: Response, fallback: string): Promise<string> {
+  let msg = fallback;
   try {
     const text = await res.text();
-    const json = JSON.parse(text);
-    const msg = json?.error?.message || text;
-    return `HTTP ${res.status}: ${msg}`;
+    if (text) {
+      try {
+        const json = JSON.parse(text);
+        msg = json?.error?.message || text;
+      } catch {
+        msg = text;
+      }
+    }
   } catch {
-    return `HTTP ${res.status}: ${fallback}`;
+    // ignore body read error
   }
+
+  if (res.status === 401 || res.status === 403) {
+    return `Googleドライブのアクセス権限が確認できません。設定画面から再連携をお試しください (HTTP ${res.status}: ${msg})`;
+  }
+  if (res.status === 404) {
+    return `同期先のフォルダまたはファイルが見つかりません。フォルダ設定をご確認ください (HTTP 404: ${msg})`;
+  }
+  return `HTTP ${res.status}: ${msg}`;
 }
 
 /**
@@ -380,11 +493,12 @@ export async function ensureDriveFolder(
       if (
         meta?.id &&
         !meta.trashed &&
-        meta.mimeType === 'application/vnd.google-apps.folder' &&
-        meta.name === safeName
+        meta.mimeType === 'application/vnd.google-apps.folder'
       ) {
         return meta.id;
       }
+    } else if (checkRes.status !== 403 && checkRes.status !== 404) {
+      throw new Error(await parseDriveError(checkRes, 'フォルダ確認に失敗しました'));
     }
   }
 

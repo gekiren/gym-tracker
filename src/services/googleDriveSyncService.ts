@@ -6,6 +6,7 @@ import {
   authorizeGoogleDrive,
   createDriveFolder,
   downloadTextFileById,
+  DriveAuthCancelledError,
   DriveFileMetadata,
   ensureDriveFolder,
   findFileInFolder,
@@ -181,28 +182,36 @@ export async function connectGoogleDriveAccount(): Promise<{
   success: boolean;
   email?: string;
   error?: string;
+  cancelled?: boolean;
 }> {
   isAuthorizingDriveNow = true;
   try {
     const auth = await authorizeGoogleDrive();
+    if (auth.cancelled) {
+      return { success: false, cancelled: true };
+    }
     if (!auth.success) {
       await saveDriveSyncSettings({ lastError: auth.error });
       return auth;
     }
 
     const current = await loadDriveSyncSettings();
+    const targetFolderName = current.folderName || 'TreNote_AI_Sync';
     const folderId = await ensureDriveFolder(
-      current.folderName || 'TreNote_AI_Sync',
+      targetFolderName,
       current.folderId,
       true
     );
 
     const folderDisplayPath =
-      current.folderPath || `マイドライブ / ${current.folderName || 'TreNote_AI_Sync'}`;
+      current.folderId && folderId === current.folderId && current.folderPath
+        ? current.folderPath
+        : `マイドライブ / ${targetFolderName}`;
     await saveDriveSyncSettings({
       enabled: true,
       connectedEmail: auth.email,
       folderId,
+      folderName: targetFolderName,
       folderPath: folderDisplayPath,
       lastError: undefined,
     });
@@ -220,12 +229,36 @@ export async function connectGoogleDriveAccount(): Promise<{
 
     return { success: true, email: auth.email };
   } catch (error: any) {
+    if (error instanceof DriveAuthCancelledError) {
+      return { success: false, cancelled: true };
+    }
     const msg = error?.message || 'Googleドライブの初期設定に失敗しました';
     await saveDriveSyncSettings({ lastError: msg });
     return { success: false, error: msg };
   } finally {
     isAuthorizingDriveNow = false;
   }
+}
+
+/**
+ * Googleドライブ連携を解除し、自動同期設定・接続先情報をリセットする（ローカル記録・提案履歴は保持）
+ */
+export async function disconnectGoogleDriveAccount(): Promise<void> {
+  if (uploadDebounceTimer) {
+    clearTimeout(uploadDebounceTimer);
+    uploadDebounceTimer = null;
+  }
+  hasPendingUploadChanges = false;
+  await saveDriveSyncSettings({
+    enabled: false,
+    connectedEmail: undefined,
+    folderId: undefined,
+    folderPath: undefined,
+    lastError: undefined,
+  });
+  useGoogleDriveSyncStore
+    .getState()
+    .setLastStatusMessage('Googleドライブ連携を解除しました');
 }
 
 /**
@@ -361,6 +394,10 @@ export async function saveAgentGuideToDriveFolder(): Promise<{
     store.setLastStatusMessage(`${resolvedPath} に ${DRIVE_FILES.GUIDE_MD} を保存しました`);
     return { success: true, folderPath: resolvedPath };
   } catch (error: any) {
+    if (error instanceof DriveAuthCancelledError) {
+      store.setLastStatusMessage('指示MD保存をキャンセルしました');
+      return { success: false };
+    }
     const msg = error?.message || `${DRIVE_FILES.GUIDE_MD} の保存に失敗しました`;
     await saveDriveSyncSettings({ lastError: msg });
     store.setLastStatusMessage(`指示MD保存エラー: ${msg}`);
@@ -370,7 +407,7 @@ export async function saveAgentGuideToDriveFolder(): Promise<{
   }
 }
 
-const AGENT_GUIDE_VERSION = '2.3.64-zikan-habit';
+const AGENT_GUIDE_VERSION = '2.3.90-drive-file';
 const AGENT_GUIDE_VERSION_KEY = 'google_drive_agent_guide_version';
 
 async function ensureGuideAndTemplateInFolder(
@@ -452,6 +489,9 @@ export async function uploadAppRecordsToDrive(options?: {
   }
 
   const tokenCheck = await getDriveAccessToken({ interactive });
+  if (tokenCheck.cancelled) {
+    return { success: false, skippedReason: 'cancelled' };
+  }
   if (!tokenCheck.accessToken) {
     if (interactive) {
       await saveDriveSyncSettings({ lastError: tokenCheck.error });
@@ -464,14 +504,19 @@ export async function uploadAppRecordsToDrive(options?: {
   store.setLastStatusMessage('Googleドライブへ記録をアップロード中...');
 
   try {
+    const targetFolderName = settings.folderName || 'TreNote_AI_Sync';
     const folderId = await ensureDriveFolder(
-      settings.folderName || 'TreNote_AI_Sync',
+      targetFolderName,
       settings.folderId,
       interactive
     );
+    const resolvedFolderPath =
+      settings.folderId && folderId === settings.folderId && settings.folderPath
+        ? settings.folderPath
+        : `マイドライブ / ${targetFolderName}`;
 
     await ensureGuideAndTemplateInFolder(folderId, interactive, {
-      folderPath: settings.folderPath || `マイドライブ / ${settings.folderName || 'TreNote_AI_Sync'}`,
+      folderPath: resolvedFolderPath,
       overwriteGuide: options?.reason === 'initial_connect',
     });
 
@@ -499,6 +544,8 @@ export async function uploadAppRecordsToDrive(options?: {
     const nowIso = new Date().toISOString();
     await saveDriveSyncSettings({
       folderId,
+      folderName: targetFolderName,
+      folderPath: resolvedFolderPath,
       connectedEmail: tokenCheck.email || settings.connectedEmail,
       lastUploadAt: nowIso,
       lastError: undefined,
@@ -507,6 +554,10 @@ export async function uploadAppRecordsToDrive(options?: {
     store.setLastStatusMessage('Googleドライブへの記録アップロードが完了しました');
     return { success: true };
   } catch (error: any) {
+    if (error instanceof DriveAuthCancelledError) {
+      store.setLastStatusMessage('アップロードをキャンセルしました');
+      return { success: false, skippedReason: 'cancelled' };
+    }
     const msg = error?.message || 'アップロードに失敗しました';
     await saveDriveSyncSettings({ lastError: msg });
     store.setLastStatusMessage(`アップロードエラー: ${msg}`);
@@ -574,6 +625,9 @@ export async function checkDriveForProposals(options?: {
   }
 
   const tokenCheck = await getDriveAccessToken({ interactive });
+  if (tokenCheck.cancelled) {
+    return { status: 'skipped' };
+  }
   if (!tokenCheck.accessToken) {
     if (interactive) {
       await saveDriveSyncSettings({ lastError: tokenCheck.error });
@@ -586,21 +640,32 @@ export async function checkDriveForProposals(options?: {
   store.setActivity('downloading');
 
   try {
+    const targetFolderName = settings.folderName || 'TreNote_AI_Sync';
     const folderId = await ensureDriveFolder(
-      settings.folderName || 'TreNote_AI_Sync',
+      targetFolderName,
       settings.folderId,
       interactive
     );
+    const resolvedFolderPath =
+      settings.folderId && folderId === settings.folderId && settings.folderPath
+        ? settings.folderPath
+        : `マイドライブ / ${targetFolderName}`;
 
     const fileMeta = await findFileInFolder(folderId, DRIVE_FILES.PROPOSALS_JSON, interactive);
     const nowIso = new Date().toISOString();
 
     if (!fileMeta) {
       await ensureGuideAndTemplateInFolder(folderId, interactive, {
-      folderPath: settings.folderPath || `マイドライブ / ${settings.folderName || 'TreNote_AI_Sync'}`,
-      overwriteGuide: options?.reason === 'initial_connect',
-    });
-      await saveDriveSyncSettings({ folderId, lastDownloadAt: nowIso, lastError: undefined });
+        folderPath: resolvedFolderPath,
+        overwriteGuide: options?.reason === 'initial_connect',
+      });
+      await saveDriveSyncSettings({
+        folderId,
+        folderName: targetFolderName,
+        folderPath: resolvedFolderPath,
+        lastDownloadAt: nowIso,
+        lastError: undefined,
+      });
       return { status: 'no_update' };
     }
 
@@ -609,6 +674,8 @@ export async function checkDriveForProposals(options?: {
 
     await saveDriveSyncSettings({
       folderId,
+      folderName: targetFolderName,
+      folderPath: resolvedFolderPath,
       connectedEmail: tokenCheck.email || settings.connectedEmail,
       lastDownloadAt: nowIso,
       lastError: undefined,
@@ -637,6 +704,12 @@ export async function checkDriveForProposals(options?: {
       return { status: 'pending_confirm', summary: previewSummary };
     }
   } catch (error: any) {
+    if (error instanceof DriveAuthCancelledError) {
+      if (interactive) {
+        store.setLastStatusMessage('読み込みをキャンセルしました');
+      }
+      return { status: 'skipped' };
+    }
     const msg = error?.message || '提案ファイルの読み込みに失敗しました';
     await saveDriveSyncSettings({ lastError: msg });
     if (interactive) {
@@ -860,6 +933,7 @@ export async function flushPendingDriveUploadImpl(reason: string = 'background')
 registerDriveSyncHandlers({
   triggerDebounced: scheduleDebouncedDriveUpload,
   flushPending: flushPendingDriveUploadImpl,
+  disconnectDrive: disconnectGoogleDriveAccount,
 });
 
 export {
