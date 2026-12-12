@@ -68,7 +68,8 @@
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR"
+        "android.permission.WRITE_CALENDAR",
+        "com.antigravity.musicplayer.permission.REMOTE_CONTROL"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#000000",

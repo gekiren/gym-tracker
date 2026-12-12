@@ -7,8 +7,164 @@
  * - /api/nutrition-image : Image-based nutrition analysis (returns structured JSON)
  * - /api/nutrition : Text-based nutrition analysis (returns structured JSON)
  * - /api/account/sync : Common Google account auth & entitlement sync
- * - /api/music/playlists : Music player playlist catalog upsert & list sync
+ * - /api/music/playlists : Music player playlist catalog upsert, list & delete_all
+ * - GET /privacy/music-player : Music player privacy policy HTML
+ * - GET /account-deletion/music-player : Music player data deletion guide HTML
  */
+
+function renderMusicPlayerLegalHtml(title, bodyHtml) {
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} - 音楽プレイヤー</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --surface: #1e1e1e;
+      --text: #f2f2f2;
+      --muted: #b3b3b3;
+      --accent: #1db954;
+      --border: #333333;
+    }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+      line-height: 1.7;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 24px;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.55rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    h2 {
+      margin-top: 26px;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+    h3 {
+      margin-top: 18px;
+      font-size: 1rem;
+    }
+    p, li { color: var(--text); }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+    .note {
+      background: #252525;
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 16px 0;
+      color: var(--muted);
+    }
+    a { color: var(--accent); }
+    code {
+      background: #282828;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+<body>
+  <main>${bodyHtml}</main>
+</body>
+</html>`;
+}
+
+function getMusicPlayerPrivacyHtml() {
+  return renderMusicPlayerLegalHtml(
+    "プライバシーポリシー",
+    `
+    <h1>音楽プレイヤー プライバシーポリシー</h1>
+    <p class="meta">最終更新日: 2026年12月11日 / パッケージ名: <code>com.antigravity.musicplayer</code></p>
+    <p>本プライバシーポリシーは、gekirennomad（以下「開発者」）が提供する Android アプリ「音楽プレイヤー」（以下「本アプリ」）における利用者情報の取り扱いを定めるものです。</p>
+
+    <h2>1. 取得・送信する情報と利用目的</h2>
+    <p>本アプリは端末内のローカル音声ファイルをオフラインで再生する音楽プレイヤーであり、基本機能はアカウント連携なしでご利用いただけます。</p>
+
+    <h3>(1) 端末内にのみ保存される情報（外部送信なし）</h3>
+    <ul>
+      <li>端末内の音声ファイル情報（ファイル名、タイトル、アーティスト名、再生時間、フォルダ情報等）</li>
+      <li>プレイリストの曲構成、お気に入り、再生履歴、再生回数、タグ上書き設定</li>
+      <li>イコライザー設定、スリープタイマー設定、起動時設定、一時キャッシュ</li>
+    </ul>
+
+    <h3>(2) Google アカウント連携（TreNote 連携機能・任意）時に送信される情報</h3>
+    <p>利用者が任意で Google アカウントでログインした場合に限り、連携アプリ（TreNote）とプレイリスト一覧を同期するため、HTTPS 暗号化通信により開発者サーバー（<code>https://gym-tracker-ai-proxy.toshi-diyil.workers.dev</code>）へ以下を送信・保存します。</p>
+    <ul>
+      <li>Google ID トークンから検証されるユーザー識別子、メールアドレス、表示名、プロフィール画像 URL</li>
+      <li>プレイリストメタデータ（プレイリスト ID、プレイリスト名、種別、曲数、更新日時）<br />※音声ファイル本体や各楽曲のファイルパス・ファイル名等は送信しません。</li>
+    </ul>
+
+    <h3>(3) アプリ更新配信・第三者 SDK</h3>
+    <p>本アプリは OTA 更新確認のため Expo Updates（<code>https://u.expo.dev</code>）を使用します。広告 SDK、行動追跡 SDK、クラッシュ解析 SDK は組み込んでいません。</p>
+
+    <h2>2. 端末権限の利用目的</h2>
+    <ul>
+      <li><strong>音声ファイルの読み取り</strong>: 端末内の MP3 等の音声ファイルを検出・再生するため。</li>
+      <li><strong>通知表示・フォアグラウンド再生</strong>: バックグラウンド継続再生と通知メディアコントロールのため。</li>
+      <li><strong>オーディオ設定変更</strong>: イコライザーおよびバスブースト機能を提供するため。</li>
+    </ul>
+
+    <h2>3. 第三者提供について</h2>
+    <p>法令に基づく場合を除き、取得した個人情報を第三者へ販売・提供・共有しません。連携データは開発者の連携アプリ「TreNote」との同期機能にのみ利用します。</p>
+
+    <h2>4. データの保管期間と削除方法</h2>
+    <ul>
+      <li><strong>アプリ内からの削除</strong>: 設定 ＞「TreNote連携（プレイリスト同期）」＞「クラウド同期データを削除」</li>
+      <li><strong>Web からの削除案内</strong>: <a href="https://gym-tracker-ai-proxy.toshi-diyil.workers.dev/account-deletion/music-player">アカウント連携データの削除案内ページ</a></li>
+    </ul>
+
+    <h2>5. お問い合わせ窓口</h2>
+    <p>開発者名: gekirennomad<br />連絡先メールアドレス: <a href="mailto:trenotesupport@gmail.com">trenotesupport@gmail.com</a></p>
+    `
+  );
+}
+
+function getMusicPlayerDeletionHtml() {
+  return renderMusicPlayerLegalHtml(
+    "アカウント連携データの削除案内",
+    `
+    <h1>アカウント連携データの削除案内</h1>
+    <p>対象アプリ: <strong>音楽プレイヤー</strong>（<code>com.antigravity.musicplayer</code>） / 開発者: gekirennomad</p>
+
+    <h2>1. 削除されるデータと保持されるデータ</h2>
+    <ul>
+      <li><strong>削除されるデータ</strong>: サーバー上に保存された音楽プレイヤーのプレイリストメタデータ一覧（ID・プレイリスト名・種別・曲数・更新日時）および <code>music_player</code> 連携情報。</li>
+      <li><strong>削除されないデータ</strong>: 端末内の音声ファイル・ローカルプレイリスト、および連携アプリ「TreNote」のトレーニング記録。</li>
+    </ul>
+
+    <h2>2. アプリ内でのデータ削除手順</h2>
+    <ol>
+      <li>音楽プレイヤーアプリ内の <strong>「設定」</strong> タブを開きます。</li>
+      <li><strong>「TreNote連携（プレイリスト同期）」</strong> にある <strong>「クラウド同期データを削除」</strong> をタップします。</li>
+      <li>確認ダイアログで <strong>「削除する」</strong> を選択すると、サーバー上の同期データが削除されます。</li>
+    </ol>
+    <div class="note">※「解除」ボタンは端末からのサインアウトのみを行います。サーバー上のデータ削除を行う場合は「クラウド同期データを削除」を選択してください。</div>
+
+    <h2>3. アプリをアンインストール後の削除リクエスト</h2>
+    <p>アプリを削除済みの場合やアプリ内から操作できない場合は、下記メールアドレスまでご連絡ください。本人確認のうえ、原則 7 営業日以内に対象データを削除いたします。</p>
+    <ul>
+      <li><strong>宛先</strong>: <a href="mailto:trenotesupport@gmail.com?subject=%E3%80%90%E9%9F%B3%E6%A5%BD%E3%83%97%E3%83%AC%E3%82%A4%E3%83%A4%E3%83%BC%E3%80%91%E9%80%A3%E6%90%BA%E3%83%87%E3%83%BC%E3%82%BF%E5%89%8A%E9%99%A4%E3%83%AA%E3%82%AF%E3%82%A8%E3%82%B9%E3%83%88">trenotesupport@gmail.com</a></li>
+      <li><strong>件名</strong>: 【音楽プレイヤー】連携データ削除リクエスト</li>
+      <li><strong>記載事項</strong>: 連携していた Google アカウントのメールアドレス、および削除範囲（音楽プレイヤー同期データのみ 等）</li>
+    </ul>
+    `
+  );
+}
 
 /**
  * タイムアウト付き fetch ヘルパー
@@ -49,6 +205,27 @@ export default {
     }
 
     const url = new URL(request.url);
+    const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (request.method === "GET" && normalizedPath === "/privacy/music-player") {
+      return new Response(getMusicPlayerPrivacyHtml(), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
+    if (request.method === "GET" && normalizedPath === "/account-deletion/music-player") {
+      return new Response(getMusicPlayerDeletionHtml(), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
 
     // 1.5. List available models endpoint (GET /api/models)
     if (request.method === "GET" && url.pathname.endsWith("/models")) {
@@ -219,7 +396,7 @@ export default {
 
       // ─── 0.5. 音楽プレイヤー プレイリスト同期 (/api/music/playlists) ───
       if (isMusicPlaylistsEndpoint) {
-        const { idToken, action = "list", playlists = [] } = payload;
+        const { idToken, action = "list", appId = "music_player", playlists = [] } = payload;
         if (!idToken) {
           return new Response(JSON.stringify({ success: false, error: "Missing idToken" }), {
             status: 400,
@@ -227,7 +404,7 @@ export default {
           });
         }
 
-        if (action !== "upsert" && action !== "list") {
+        if (action !== "upsert" && action !== "list" && action !== "delete_all") {
           return new Response(JSON.stringify({ success: false, error: "Invalid action" }), {
             status: 400,
             headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
@@ -264,6 +441,46 @@ export default {
         }
 
         const kvKey = `music_playlists:${tokenInfo.sub}`;
+
+        if (action === "delete_all") {
+          if (appId !== "music_player") {
+            return new Response(JSON.stringify({ success: false, error: "Unsupported appId" }), {
+              status: 400,
+              headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+            });
+          }
+
+          await kvStore.delete(kvKey);
+
+          const accountKey = `user_account:${tokenInfo.sub}`;
+          try {
+            const rawAccount = await kvStore.get(accountKey);
+            if (rawAccount) {
+              const parsedAccount = JSON.parse(rawAccount);
+              if (
+                parsedAccount &&
+                typeof parsedAccount === "object" &&
+                parsedAccount.apps &&
+                typeof parsedAccount.apps === "object" &&
+                Object.prototype.hasOwnProperty.call(parsedAccount.apps, "music_player")
+              ) {
+                delete parsedAccount.apps.music_player;
+                parsedAccount.updatedAt = new Date().toISOString();
+                await kvStore.put(accountKey, JSON.stringify(parsedAccount));
+              }
+            }
+          } catch (accountErr) {
+            console.error("Failed to remove music_player link from account KV:", accountErr);
+          }
+
+          return new Response(
+            JSON.stringify({ success: true, deletedAppId: "music_player" }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+            }
+          );
+        }
 
         if (action === "upsert") {
           const sanitized = Array.isArray(playlists)
