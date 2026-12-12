@@ -94,7 +94,11 @@ export const MarqueeText: React.FC<MarqueeTextProps> = React.memo(
     }, [shouldScroll, overflowDistance, speedPxPerSec, initialDelayMs, endDelayMs, translateX]);
 
     return (
-      <View style={[styles.container, containerStyle]} onLayout={handleContainerLayout}>
+      <View
+        pointerEvents="none"
+        style={[styles.container, containerStyle]}
+        onLayout={handleContainerLayout}
+      >
         <View pointerEvents="none" style={styles.measureWrapper}>
           <Text
             style={[style, styles.unconstrainedText]}

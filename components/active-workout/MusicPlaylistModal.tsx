@@ -50,11 +50,12 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
   const nowPlaying = useMusicSyncStore((state) => state.nowPlaying);
 
   const syncPlaylists = useMusicSyncStore((state) => state.syncPlaylists);
-  const selectPlaylist = useMusicSyncStore((state) => state.selectPlaylist);
+  const playPlaylist = useMusicSyncStore((state) => state.playPlaylist);
   const toggleShuffle = useMusicSyncStore((state) => state.toggleShuffle);
   const playSelectedPlaylist = useMusicSyncStore((state) => state.playSelectedPlaylist);
   const sendControlCommand = useMusicSyncStore((state) => state.sendControlCommand);
   const refreshPlaybackState = useMusicSyncStore((state) => state.refreshPlaybackState);
+  const handleQuickButtonPress = useMusicSyncStore((state) => state.handleQuickButtonPress);
 
   const bridgeAvailable = visible ? isMusicBridgeAvailable() : true;
   const playerInstalled = visible && bridgeAvailable ? isMusicPlayerInstalled() : true;
@@ -76,11 +77,22 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
     [isSendingCommand, sendControlCommand, t]
   );
 
-  const handleSelectPlaylist = useCallback(
-    (item: SyncedPlaylistItem) => {
-      selectPlaylist(item).catch(() => {});
+  const handleNowPlayingPress = useCallback(async () => {
+    if (isSendingCommand) return;
+    const result = await handleQuickButtonPress();
+    handleMusicCommandFeedback(result, t);
+  }, [isSendingCommand, handleQuickButtonPress, t]);
+
+  const handlePlayPlaylist = useCallback(
+    async (item: SyncedPlaylistItem) => {
+      if (isSendingCommand) return;
+      const result = await playPlaylist(item);
+      const ok = handleMusicCommandFeedback(result, t);
+      if (ok) {
+        onClose();
+      }
     },
-    [selectPlaylist]
+    [isSendingCommand, playPlaylist, t, onClose]
   );
 
   const handlePlaySelected = useCallback(async () => {
@@ -214,66 +226,86 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
               <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
                 {t('ui.music_sync.controls_label')}
               </Text>
-              <View
+              <TouchableOpacity
+                onPress={handleNowPlayingPress}
+                disabled={isSendingCommand}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  hasActiveTrack
+                    ? t('ui.music_sync.quick_toggle_a11y')
+                    : t('ui.music_sync.quick_play_a11y')
+                }
                 style={[
                   styles.nowPlayingBox,
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
-                {hasActiveTrack ? (
-                  <>
-                    <View style={styles.nowPlayingBadgeRow}>
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          {
-                            backgroundColor: nowPlaying?.isPlaying
-                              ? 'rgba(76, 217, 100, 0.16)'
-                              : 'rgba(136, 136, 136, 0.16)',
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={nowPlaying?.isPlaying ? 'musical-note' : 'pause-circle-outline'}
-                          size={12}
-                          color={nowPlaying?.isPlaying ? colors.success : colors.textMuted}
-                        />
-                        <Text
+                <View style={styles.nowPlayingTextCol}>
+                  {hasActiveTrack ? (
+                    <>
+                      <View style={styles.nowPlayingBadgeRow}>
+                        <View
                           style={[
-                            styles.statusBadgeText,
-                            { color: nowPlaying?.isPlaying ? colors.success : colors.textMuted },
+                            styles.statusBadge,
+                            {
+                              backgroundColor: nowPlaying?.isPlaying
+                                ? 'rgba(76, 217, 100, 0.16)'
+                                : 'rgba(136, 136, 136, 0.16)',
+                            },
                           ]}
                         >
-                          {nowPlaying?.isPlaying
-                            ? t('ui.music_sync.now_playing_label')
-                            : t('ui.music_sync.paused_label')}
-                        </Text>
+                          <Ionicons
+                            name={nowPlaying?.isPlaying ? 'musical-note' : 'pause-circle-outline'}
+                            size={12}
+                            color={nowPlaying?.isPlaying ? colors.success : colors.textMuted}
+                          />
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              { color: nowPlaying?.isPlaying ? colors.success : colors.textMuted },
+                            ]}
+                          >
+                            {nowPlaying?.isPlaying
+                              ? t('ui.music_sync.now_playing_label')
+                              : t('ui.music_sync.paused_label')}
+                          </Text>
+                        </View>
                       </View>
-                    </View>
-                    <Text style={[styles.nowPlayingTitle, { color: colors.text }]} numberOfLines={1}>
-                      {nowPlaying!.title}
-                    </Text>
-                    {Boolean(nowPlaying?.artist) && (
+                      <Text style={[styles.nowPlayingTitle, { color: colors.text }]} numberOfLines={1}>
+                        {nowPlaying!.title}
+                      </Text>
+                      {Boolean(nowPlaying?.artist) && (
+                        <Text
+                          style={[styles.nowPlayingArtist, { color: colors.textMuted }]}
+                          numberOfLines={1}
+                        >
+                          {nowPlaying!.artist}
+                        </Text>
+                      )}
+                    </>
+                  ) : (
+                    <View style={styles.noTrackRow}>
+                      <Ionicons name="disc-outline" size={16} color={colors.textMuted} />
                       <Text
-                        style={[styles.nowPlayingArtist, { color: colors.textMuted }]}
+                        style={[styles.noTrackText, { color: colors.textMuted }]}
                         numberOfLines={1}
                       >
-                        {nowPlaying!.artist}
+                        {t('ui.music_sync.no_track_playing')}
                       </Text>
-                    )}
-                  </>
-                ) : (
-                  <View style={styles.noTrackRow}>
-                    <Ionicons name="disc-outline" size={16} color={colors.textMuted} />
-                    <Text
-                      style={[styles.noTrackText, { color: colors.textMuted }]}
-                      numberOfLines={1}
-                    >
-                      {t('ui.music_sync.no_track_playing')}
-                    </Text>
-                  </View>
-                )}
-              </View>
+                    </View>
+                  )}
+                </View>
+                <Ionicons
+                  name={
+                    hasActiveTrack && nowPlaying?.isPlaying
+                      ? 'pause-circle-outline'
+                      : 'play-circle-outline'
+                  }
+                  size={24}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
               <View style={styles.controlsRow}>
                 <TouchableOpacity
                   onPress={() => handleControlPress('previous')}
@@ -409,8 +441,13 @@ export const MusicPlaylistModal: React.FC<MusicPlaylistModalProps> = ({
                     ]}
                   >
                     <TouchableOpacity
-                      onPress={() => handleSelectPlaylist(item)}
+                      onPress={() => handlePlayPlaylist(item)}
+                      disabled={isSendingCommand}
                       activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('ui.music_sync.play_selected_btn', {
+                        name: displayLabel,
+                      })}
                       style={styles.playlistSelectTouchable}
                     >
                       <View style={styles.playlistItemLeft}>
@@ -575,10 +612,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   nowPlayingBox: {
+    minHeight: 48,
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  nowPlayingTextCol: {
+    flex: 1,
     gap: 4,
   },
   nowPlayingBadgeRow: {
