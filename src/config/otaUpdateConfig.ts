@@ -11,17 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.88',
+  version: '2.3.89',
   title: {
-    ja: '✨ 結果画面の操作性改善',
-    en: '✨ Improved Workout Summary Navigation',
+    ja: '🏋️ バーベル・スーパーセット用プレート計算機能を追加',
+    en: '🏋️ Barbell Superset Plate Calculator',
   },
   notes: {
     ja: [
-      'ワークアウト終了時の結果画面で、画面末尾だけでなく画面上部の「戻る」ボタンからもワンタップで戻れるようになりました。',
+      'プレート計算機に「スーパーセット」モードを追加し、2つの重量間でプレートの付け外し枚数が最小になる組み合わせを自動算出できるようにしました。',
+      'バーの内側に付けたままにする共通プレートと、切り替え時に着脱する外側プレートをガイドとバー図で分かりやすく表示します。',
     ],
     en: [
-      'Added a Back button at the top of the workout completion screen so you can exit with a single tap without scrolling to the bottom.',
+      'Added a Superset mode to the Plate Calculator to find the plate setup requiring the fewest plate changes between two weights.',
+      'Displays both the plates to keep on the bar and the outer plates to attach/remove per switch with visual bar previews.',
     ],
   },
 };
