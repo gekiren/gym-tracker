@@ -1,8 +1,25 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, Alert, Platform } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Modal,
+  TextInput,
+  ScrollView,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../src/theme';
 import { useTranslation } from 'react-i18next';
+import {
+  calculateSupersetPlates,
+  getAvailablePlates,
+  getBarPresets,
+  getPlateVisualSpec,
+  groupPlatesSummary,
+  type PlateCountGroup,
+  type SupersetWeightPlan,
+} from '../../src/utils/plateCalculatorUtils';
 
 interface PlateCalculatorModalProps {
   visible: boolean;
@@ -10,6 +27,10 @@ interface PlateCalculatorModalProps {
   weightUnit: 'kg' | 'lbs' | string;
   onApply: (totalWeight: number) => void;
 }
+
+type PlateCalcMode = 'standard' | 'superset';
+
+const DECIMAL_INPUT_REGEX = /^\d{0,3}(\.\d{0,2})?$/;
 
 export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
   visible,
@@ -19,27 +40,173 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
+
+  const [mode, setMode] = useState<PlateCalcMode>('standard');
   const [plateCalcBar, setPlateCalcBar] = useState(20);
   const [platesOnOneSide, setPlatesOnOneSide] = useState<number[]>([]);
   const [isCustomBar, setIsCustomBar] = useState(false);
   const [customBarText, setCustomBarText] = useState('20');
 
+  // Superset Mode State
+  const [weight1Text, setWeight1Text] = useState('');
+  const [weight2Text, setWeight2Text] = useState('');
+
   // Initialize or reset when modal becomes visible or unit changes
   useEffect(() => {
     if (visible) {
       const defaultVal = weightUnit === 'lbs' ? 45 : 20;
+      setMode('standard');
       setPlateCalcBar(defaultVal);
       setCustomBarText(String(defaultVal));
       setIsCustomBar(false);
       setPlatesOnOneSide([]);
+      setWeight1Text('');
+      setWeight2Text('');
     }
   }, [visible, weightUnit]);
 
-  const totalPlateWeight = plateCalcBar + (platesOnOneSide.reduce((a, b) => a + b, 0) * 2);
+  const barPresets = getBarPresets(weightUnit);
+  const availablePlates = getAvailablePlates(weightUnit);
 
-  const handleApply = () => {
-    onApply(totalPlateWeight);
+  const totalPlateWeight = plateCalcBar + platesOnOneSide.reduce((a, b) => a + b, 0) * 2;
+
+  const handleApplyWeight = (weight: number) => {
+    onApply(weight);
     onClose();
+  };
+
+  const parsedWeight1 = parseFloat(weight1Text);
+  const parsedWeight2 = parseFloat(weight2Text);
+  const hasValidSupersetInputs =
+    weight1Text.trim() !== '' &&
+    weight2Text.trim() !== '' &&
+    Number.isFinite(parsedWeight1) &&
+    Number.isFinite(parsedWeight2) &&
+    parsedWeight1 >= 0 &&
+    parsedWeight2 >= 0;
+
+  const supersetResult = useMemo(() => {
+    if (!hasValidSupersetInputs) return null;
+    return calculateSupersetPlates(parsedWeight1, parsedWeight2, plateCalcBar, weightUnit);
+  }, [hasValidSupersetInputs, parsedWeight1, parsedWeight2, plateCalcBar, weightUnit]);
+
+  const formatPlateGroups = (groups: PlateCountGroup[]) =>
+    groups.map((g) => `${g.weight}${weightUnit} × ${g.count}`).join('  +  ');
+
+  const renderPlateChips = (groups: PlateCountGroup[], highlight: boolean) => {
+    if (groups.length === 0) {
+      return (
+        <Text style={[styles.emptyPlateText, { color: colors.textMuted }]}>
+          {t('ui.active_workout.plate_calc_superset_none')}
+        </Text>
+      );
+    }
+    return (
+      <View style={styles.plateChipRow}>
+        {groups.map((g) => (
+          <View
+            key={g.weight}
+            style={[
+              styles.plateChip,
+              {
+                backgroundColor: highlight ? 'rgba(79, 172, 254, 0.16)' : colors.card,
+                borderColor: highlight ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.plateChipText, { color: highlight ? colors.primary : colors.text }]}>
+              {g.weight}
+              {weightUnit} × {g.count}
+            </Text>
+          </View>
+        ))}
+      </View>
+    );
+  };
+
+  const renderSupersetBarCard = (label: string, plan: SupersetWeightPlan, commonPlates: number[]) => {
+    const commonGroups = groupPlatesSummary(commonPlates);
+    const extraGroups = groupPlatesSummary(plan.extraPlates);
+
+    return (
+      <View
+        style={[
+          styles.supersetWeightCard,
+          { backgroundColor: colors.background, borderColor: colors.border },
+        ]}
+      >
+        <View style={styles.supersetWeightHeader}>
+          <View style={styles.supersetWeightTitleRow}>
+            <Text style={[styles.supersetWeightLabel, { color: colors.textMuted }]}>{label}</Text>
+            <Text style={[styles.supersetWeightValue, { color: colors.text }]}>
+              {plan.actualWeight} {weightUnit}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => handleApplyWeight(plan.actualWeight)}
+            style={[styles.miniApplyBtn, { borderColor: colors.primary }]}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Text style={[styles.miniApplyBtnText, { color: colors.primary }]}>
+              {t('ui.active_workout.plate_calc_superset_apply_short')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {!plan.isExact && (
+          <Text style={[styles.approxNoteText, { color: colors.textMuted }]}>
+            {t('ui.active_workout.plate_calc_superset_approx_note', {
+              actual: plan.actualWeight,
+              unit: weightUnit,
+            })}
+          </Text>
+        )}
+
+        <View style={[styles.supersetBarVisualizer, { borderColor: colors.border }]}>
+          <View style={{ width: 8, height: '100%', backgroundColor: '#666' }} />
+          <View style={styles.barShaft}>
+            {commonPlates.map((p, i) => {
+              const spec = getPlateVisualSpec(p, weightUnit, colors.primary);
+              return (
+                <View
+                  key={`c-${i}`}
+                  style={[
+                    styles.plateVisual,
+                    { height: Math.round(spec.height * 0.8), width: 22, backgroundColor: spec.color },
+                  ]}
+                />
+              );
+            })}
+            {commonPlates.length > 0 && plan.extraPlates.length > 0 && (
+              <View style={[styles.sleeveDivider, { backgroundColor: colors.primary }]} />
+            )}
+            {plan.extraPlates.map((p, i) => {
+              const spec = getPlateVisualSpec(p, weightUnit, colors.primary);
+              return (
+                <View
+                  key={`e-${i}`}
+                  style={[
+                    styles.plateVisual,
+                    styles.extraPlateVisual,
+                    {
+                      height: Math.round(spec.height * 0.8),
+                      width: 22,
+                      backgroundColor: spec.color,
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                />
+              );
+            })}
+          </View>
+        </View>
+
+        <Text style={[styles.supersetBreakdownText, { color: colors.textMuted }]}>
+          {commonGroups.length > 0 ? formatPlateGroups(commonGroups) : t('ui.active_workout.plate_calc_superset_none')}
+          {extraGroups.length > 0 ? `  |  + ${formatPlateGroups(extraGroups)}` : ''}
+        </Text>
+      </View>
+    );
   };
 
   return (
@@ -47,7 +214,9 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('ui.active_workout.plate_calc_title')}</Text>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              {t('ui.active_workout.plate_calc_title')}
+            </Text>
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
@@ -57,143 +226,360 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <View style={[styles.calcResultContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Text style={[styles.calcResultText, { color: colors.primary }]}>{totalPlateWeight} {weightUnit}</Text>
-            <Text style={[styles.calcFormulaText, { color: colors.textMuted }]}>
-              {t('ui.active_workout.plate_calc_bar_weight')} {plateCalcBar}{weightUnit} + {t('ui.active_workout.plate_calc_add_plates')} {platesOnOneSide.reduce((a, b) => a + b, 0)}{weightUnit} × 2
-            </Text>
-          </View>
-
-          {/* バーの選択 */}
-          <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('ui.active_workout.plate_calc_bar_weight')}</Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-            {(weightUnit === 'lbs' ? [45, 35] : [20, 10, 7]).map(w => {
-              const isActive = !isCustomBar && plateCalcBar === w;
+          {/* モード切替タブ */}
+          <View style={[styles.modeSwitcher, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            {(['standard', 'superset'] as PlateCalcMode[]).map((tab) => {
+              const active = mode === tab;
               return (
                 <TouchableOpacity
-                  key={w}
+                  key={tab}
                   style={[
-                    styles.barBtn,
-                    { backgroundColor: colors.background, borderColor: colors.border },
-                    isActive && [styles.barBtnActive, { borderColor: colors.primary }],
+                    styles.modeTab,
+                    active && { backgroundColor: colors.primary },
                   ]}
-                  onPress={() => {
-                    setIsCustomBar(false);
-                    setPlateCalcBar(w);
-                  }}
+                  onPress={() => setMode(tab)}
                 >
-                  <Text style={[styles.barBtnText, { color: colors.textMuted }, isActive && { color: colors.primary }]}>
-                    {w} {weightUnit}
+                  <Text
+                    style={[
+                      styles.modeTabText,
+                      { color: active ? '#ffffff' : colors.textMuted },
+                    ]}
+                  >
+                    {tab === 'standard'
+                      ? t('ui.active_workout.plate_calc_mode_standard')
+                      : t('ui.active_workout.plate_calc_mode_superset')}
                   </Text>
                 </TouchableOpacity>
               );
             })}
-            <TouchableOpacity
-              style={[
-                styles.barBtn,
-                { backgroundColor: colors.background, borderColor: colors.border },
-                isCustomBar && [styles.barBtnActive, { borderColor: colors.primary }],
-              ]}
-              onPress={() => {
-                setIsCustomBar(true);
-                setPlateCalcBar(parseFloat(customBarText) || 0);
-              }}
-            >
-              <Text style={[styles.barBtnText, { color: colors.textMuted }, isCustomBar && { color: colors.primary }]}>
-                {t('ui.active_workout.plate_calc_bar_custom')}
-              </Text>
-            </TouchableOpacity>
           </View>
 
-          {isCustomBar && (
-            <TextInput
-              style={[styles.modalInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
-              keyboardType="decimal-pad"
-              placeholder={t('ui.active_workout.plate_calc_bar_custom_placeholder')}
-              placeholderTextColor={colors.textMuted}
-              value={customBarText}
-              onChangeText={(val) => {
-                if (val === '' || /^\d{0,3}(\.\d{0,2})?$/.test(val)) {
-                  setCustomBarText(val);
-                  setPlateCalcBar(val !== '' && val !== '.' ? parseFloat(val) : 0);
-                }
-              }}
-            />
-          )}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.scrollBody}
+          >
+            {mode === 'standard' ? (
+              <View style={[styles.calcResultContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Text style={[styles.calcResultText, { color: colors.primary }]}>
+                  {totalPlateWeight} {weightUnit}
+                </Text>
+                <Text style={[styles.calcFormulaText, { color: colors.textMuted }]}>
+                  {t('ui.active_workout.plate_calc_bar_weight')} {plateCalcBar}
+                  {weightUnit} + {t('ui.active_workout.plate_calc_add_plates')}{' '}
+                  {platesOnOneSide.reduce((a, b) => a + b, 0)}
+                  {weightUnit} × 2
+                </Text>
+              </View>
+            ) : (
+              /* スーパーセット目標重量入力 */
+              <View style={styles.supersetInputRow}>
+                <View style={styles.supersetInputCol}>
+                  <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                    {t('ui.active_workout.plate_calc_superset_weight1')} ({weightUnit})
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.supersetWeightInput,
+                      { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
+                    ]}
+                    keyboardType="decimal-pad"
+                    selectTextOnFocus
+                    placeholder={t('ui.active_workout.plate_calc_superset_weight_placeholder', {
+                      example: weightUnit === 'lbs' ? '95' : '27.5',
+                    })}
+                    placeholderTextColor={colors.textMuted}
+                    value={weight1Text}
+                    onChangeText={(val) => {
+                      if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
+                        setWeight1Text(val);
+                      }
+                    }}
+                  />
+                </View>
 
-          <View style={[styles.barVisualizer, { borderColor: colors.border }]}>
-            <View style={{ width: 10, height: '100%', backgroundColor: '#666' }} />
-            {/* 真ん中のバー部分 */}
-            <View style={{ flex: 1, height: 16, backgroundColor: '#888', flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center' }}>
-              {/* プレートの描画 (内側から外側へ) */}
-              {platesOnOneSide.map((p, i) => {
-                let h = 20, w = 8, color = colors.primary;
-                if (weightUnit === 'lbs') {
-                  switch (p) {
-                    case 45: h = 56; w = 30; color = '#e53935'; break; // 赤
-                    case 35: h = 56; w = 30; color = '#1e88e5'; break; // 青
-                    case 25: h = 48; w = 30; color = '#43a047'; break; // 緑
-                    case 10: h = 40; w = 30; color = '#eeeeee'; break; // 白
-                    case 5: h = 30; w = 30; color = '#424242'; break; // 黒に近いグレー
-                    case 2.5: h = 24; w = 30; color = '#ff9800'; break; // オレンジ
-                  }
-                } else {
-                  switch (p) {
-                    case 25: h = 56; w = 30; color = '#e53935'; break; // 赤
-                    case 20: h = 56; w = 30; color = '#1e88e5'; break; // 青
-                    case 15: h = 48; w = 30; color = '#fbc02d'; break; // 黄
-                    case 10: h = 40; w = 30; color = '#43a047'; break; // 緑
-                    case 5: h = 30; w = 30; color = '#eeeeee'; break; // 白
-                    case 2.5: h = 24; w = 30; color = '#424242'; break; // 黒に近いグレー
-                    case 1.25: h = 18; w = 30; color = '#ff9800'; break; // オレンジ
-                  }
-                }
-                const slopY = Math.max(0, (56 - h) / 2);
+                <View style={styles.supersetInputCol}>
+                  <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                    {t('ui.active_workout.plate_calc_superset_weight2')} ({weightUnit})
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.supersetWeightInput,
+                      { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
+                    ]}
+                    keyboardType="decimal-pad"
+                    selectTextOnFocus
+                    placeholder={t('ui.active_workout.plate_calc_superset_weight_placeholder', {
+                      example: weightUnit === 'lbs' ? '185' : '67.5',
+                    })}
+                    placeholderTextColor={colors.textMuted}
+                    value={weight2Text}
+                    onChangeText={(val) => {
+                      if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
+                        setWeight2Text(val);
+                      }
+                    }}
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* バーの選択（共通） */}
+            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+              {t('ui.active_workout.plate_calc_bar_weight')}
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+              {barPresets.map((w) => {
+                const isActive = !isCustomBar && plateCalcBar === w;
                 return (
                   <TouchableOpacity
-                    key={i}
-                    onPress={() => setPlatesOnOneSide(prev => prev.filter((_, index) => index !== i))}
-                    activeOpacity={0.7}
-                    hitSlop={{ top: slopY, bottom: slopY, left: 4, right: 4 }}
-                    style={[styles.plateVisual, { height: h, width: w, backgroundColor: color }]}
-                  />
+                    key={w}
+                    style={[
+                      styles.barBtn,
+                      { backgroundColor: colors.background, borderColor: colors.border },
+                      isActive && [styles.barBtnActive, { borderColor: colors.primary }],
+                    ]}
+                    onPress={() => {
+                      setIsCustomBar(false);
+                      setPlateCalcBar(w);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.barBtnText,
+                        { color: colors.textMuted },
+                        isActive && { color: colors.primary },
+                      ]}
+                    >
+                      {w} {weightUnit}
+                    </Text>
+                  </TouchableOpacity>
                 );
               })}
-            </View>
-          </View>
-
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={[styles.sectionTitle, { color: colors.textMuted, marginBottom: 0 }]}>{t('ui.active_workout.plate_calc_add_plates')}</Text>
-            <TouchableOpacity
-              onPress={() => setPlatesOnOneSide(prev => prev.slice(0, -1))}
-              disabled={platesOnOneSide.length === 0}
-              style={styles.undoBtn}
-              hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-            >
-              <Text style={{ color: platesOnOneSide.length > 0 ? colors.danger : colors.textMuted, fontWeight: '600' }}>
-                {t('ui.active_workout.plate_calc_undo')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
-            {(weightUnit === 'lbs' ? [45, 35, 25, 10, 5, 2.5] : [25, 20, 15, 10, 5, 2.5, 1.25]).map(w => (
               <TouchableOpacity
-                key={w}
-                style={[styles.plateBtn, { borderColor: colors.border }]}
-                onPress={() => setPlatesOnOneSide(prev => [...prev, w])}
+                style={[
+                  styles.barBtn,
+                  { backgroundColor: colors.background, borderColor: colors.border },
+                  isCustomBar && [styles.barBtnActive, { borderColor: colors.primary }],
+                ]}
+                onPress={() => {
+                  setIsCustomBar(true);
+                  setPlateCalcBar(parseFloat(customBarText) || 0);
+                }}
               >
-                <Text style={[styles.plateBtnText, { color: colors.text }]}>+ {w}</Text>
+                <Text
+                  style={[
+                    styles.barBtnText,
+                    { color: colors.textMuted },
+                    isCustomBar && { color: colors.primary },
+                  ]}
+                >
+                  {t('ui.active_workout.plate_calc_bar_custom')}
+                </Text>
               </TouchableOpacity>
-            ))}
-          </View>
+            </View>
 
-          <TouchableOpacity
-            style={[styles.applyBtn, { backgroundColor: colors.primary }]}
-            onPress={handleApply}
-          >
-            <Text style={styles.applyBtnText}>{t('ui.active_workout.plate_calc_apply_btn')}</Text>
-          </TouchableOpacity>
+            {isCustomBar && (
+              <TextInput
+                style={[
+                  styles.modalInput,
+                  { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
+                ]}
+                keyboardType="decimal-pad"
+                placeholder={t('ui.active_workout.plate_calc_bar_custom_placeholder')}
+                placeholderTextColor={colors.textMuted}
+                value={customBarText}
+                onChangeText={(val) => {
+                  if (val === '' || DECIMAL_INPUT_REGEX.test(val)) {
+                    setCustomBarText(val);
+                    setPlateCalcBar(val !== '' && val !== '.' ? parseFloat(val) : 0);
+                  }
+                }}
+              />
+            )}
+
+            {mode === 'standard' ? (
+              <>
+                <View style={[styles.barVisualizer, { borderColor: colors.border }]}>
+                  <View style={{ width: 10, height: '100%', backgroundColor: '#666' }} />
+                  <View style={styles.barShaft}>
+                    {platesOnOneSide.map((p, i) => {
+                      const spec = getPlateVisualSpec(p, weightUnit, colors.primary);
+                      const slopY = Math.max(0, (56 - spec.height) / 2);
+                      return (
+                        <TouchableOpacity
+                          key={i}
+                          onPress={() => setPlatesOnOneSide((prev) => prev.filter((_, index) => index !== i))}
+                          activeOpacity={0.7}
+                          hitSlop={{ top: slopY, bottom: slopY, left: 4, right: 4 }}
+                          style={[
+                            styles.plateVisual,
+                            { height: spec.height, width: spec.width, backgroundColor: spec.color },
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <Text style={[styles.sectionTitle, { color: colors.textMuted, marginBottom: 0 }]}>
+                    {t('ui.active_workout.plate_calc_add_plates')}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setPlatesOnOneSide((prev) => prev.slice(0, -1))}
+                    disabled={platesOnOneSide.length === 0}
+                    style={styles.undoBtn}
+                    hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                  >
+                    <Text style={{ color: platesOnOneSide.length > 0 ? colors.danger : colors.textMuted, fontWeight: '600' }}>
+                      {t('ui.active_workout.plate_calc_undo')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+                  {availablePlates.map((w) => (
+                    <TouchableOpacity
+                      key={w}
+                      style={[styles.plateBtn, { borderColor: colors.border }]}
+                      onPress={() => setPlatesOnOneSide((prev) => [...prev, w])}
+                    >
+                      <Text style={[styles.plateBtnText, { color: colors.text }]}>+ {w}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.applyBtn, { backgroundColor: colors.primary }]}
+                  onPress={() => handleApplyWeight(totalPlateWeight)}
+                >
+                  <Text style={styles.applyBtnText}>{t('ui.active_workout.plate_calc_apply_btn')}</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              /* スーパーセット計算結果 */
+              <>
+                {!supersetResult ? (
+                  <View
+                    style={[
+                      styles.hintBox,
+                      { backgroundColor: colors.background, borderColor: colors.border },
+                    ]}
+                  >
+                    <Ionicons name="swap-horizontal-outline" size={20} color={colors.primary} />
+                    <Text style={[styles.hintText, { color: colors.textMuted }]}>
+                      {t('ui.active_workout.plate_calc_superset_hint')}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    {/* 付け外しガイドカード */}
+                    <View
+                      style={[
+                        styles.guideCard,
+                        { borderColor: colors.primary, backgroundColor: 'rgba(79, 172, 254, 0.08)' },
+                      ]}
+                    >
+                      <View style={styles.guideHeader}>
+                        <Text style={[styles.guideTitle, { color: colors.primary }]}>
+                          {t('ui.active_workout.plate_calc_superset_summary_title')}
+                        </Text>
+                        <View style={[styles.changesBadge, { backgroundColor: colors.primary }]}>
+                          <Text style={styles.changesBadgeText}>
+                            {t('ui.active_workout.plate_calc_superset_changes_badge', {
+                              perSide: supersetResult.changesPerSide,
+                              total: supersetResult.totalChangesBothSides,
+                            })}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.guideBlock}>
+                        <Text style={[styles.guideSubLabel, { color: colors.textMuted }]}>
+                          {t('ui.active_workout.plate_calc_superset_common_label')}
+                        </Text>
+                        {renderPlateChips(groupPlatesSummary(supersetResult.commonPlates), false)}
+                      </View>
+
+                      {supersetResult.mode === 'same' ? (
+                        <Text style={[styles.sameWeightText, { color: colors.success }]}>
+                          {t('ui.active_workout.plate_calc_superset_same_weight')}
+                        </Text>
+                      ) : supersetResult.mode === 'add_only' ? (
+                        <View style={styles.guideBlock}>
+                          {(() => {
+                            const heavyPlan =
+                              supersetResult.weight1.extraPlates.length > 0
+                                ? supersetResult.weight1
+                                : supersetResult.weight2;
+                            return (
+                              <>
+                                <Text style={[styles.guideSubLabel, { color: colors.text }]}>
+                                  {t('ui.active_workout.plate_calc_superset_add_only_desc', {
+                                    target: heavyPlan.actualWeight,
+                                    unit: weightUnit,
+                                  })}
+                                </Text>
+                                {renderPlateChips(groupPlatesSummary(heavyPlan.extraPlates), true)}
+                              </>
+                            );
+                          })()}
+                        </View>
+                      ) : (
+                        <>
+                          <View style={styles.guideBlock}>
+                            <Text style={[styles.guideSubLabel, { color: colors.text }]}>
+                              {t('ui.active_workout.plate_calc_superset_outer_desc', {
+                                target: supersetResult.weight1.actualWeight,
+                                unit: weightUnit,
+                              })}
+                            </Text>
+                            {supersetResult.weight1.extraPlates.length > 0 ? (
+                              renderPlateChips(groupPlatesSummary(supersetResult.weight1.extraPlates), true)
+                            ) : (
+                              <Text style={[styles.emptyPlateText, { color: colors.textMuted }]}>
+                                {t('ui.active_workout.plate_calc_superset_no_extra')}
+                              </Text>
+                            )}
+                          </View>
+                          <View style={styles.guideBlock}>
+                            <Text style={[styles.guideSubLabel, { color: colors.text }]}>
+                              {t('ui.active_workout.plate_calc_superset_outer_desc', {
+                                target: supersetResult.weight2.actualWeight,
+                                unit: weightUnit,
+                              })}
+                            </Text>
+                            {supersetResult.weight2.extraPlates.length > 0 ? (
+                              renderPlateChips(groupPlatesSummary(supersetResult.weight2.extraPlates), true)
+                            ) : (
+                              <Text style={[styles.emptyPlateText, { color: colors.textMuted }]}>
+                                {t('ui.active_workout.plate_calc_superset_no_extra')}
+                              </Text>
+                            )}
+                          </View>
+                        </>
+                      )}
+                    </View>
+
+                    {/* 2つのバーベル可視化カード */}
+                    <View style={{ gap: 10 }}>
+                      {renderSupersetBarCard(
+                        t('ui.active_workout.plate_calc_superset_weight1'),
+                        supersetResult.weight1,
+                        supersetResult.commonPlates
+                      )}
+                      {renderSupersetBarCard(
+                        t('ui.active_workout.plate_calc_superset_weight2'),
+                        supersetResult.weight2,
+                        supersetResult.commonPlates
+                      )}
+                    </View>
+                  </>
+                )}
+              </>
+            )}
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -202,23 +588,165 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
 
 const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center' },
-  modalContent: { width: '90%', borderRadius: 16, borderWidth: 1, padding: 20, maxHeight: '90%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  modalContent: { width: '92%', borderRadius: 16, borderWidth: 1, padding: 16, maxHeight: '90%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   closeBtn: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   modalTitle: { fontSize: 18, fontWeight: 'bold' },
-  modalInput: { padding: 12, borderRadius: 8, fontSize: 16, borderWidth: 1, marginBottom: 16 },
-  calcResultContainer: { alignItems: 'center', padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  modeSwitcher: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 4,
+    marginBottom: 12,
+    gap: 4,
+  },
+  modeTab: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeTabText: { fontSize: 13, fontWeight: '700' },
+  scrollBody: { paddingBottom: 4 },
+  modalInput: { padding: 12, borderRadius: 8, fontSize: 16, borderWidth: 1, marginBottom: 12 },
+  calcResultContainer: { alignItems: 'center', padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 12 },
   calcResultText: { fontSize: 34, fontWeight: 'bold', marginBottom: 4 },
   calcFormulaText: { fontSize: 13 },
-  sectionTitle: { fontSize: 14, marginBottom: 8, fontWeight: 'bold' },
-  barBtn: { flex: 1, marginHorizontal: 4, minHeight: 44, paddingVertical: 10, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  sectionTitle: { fontSize: 13, marginBottom: 8, fontWeight: 'bold' },
+  barBtn: {
+    flex: 1,
+    marginHorizontal: 3,
+    minHeight: 44,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
   barBtnActive: { backgroundColor: 'rgba(79, 172, 254, 0.12)' },
-  barBtnText: { fontSize: 14, fontWeight: 'bold' },
-  barVisualizer: { height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 16, backgroundColor: '#000', borderRadius: 8, borderWidth: 1, overflow: 'hidden' },
+  barBtnText: { fontSize: 13, fontWeight: 'bold' },
+  barVisualizer: {
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    backgroundColor: '#000',
+    borderRadius: 8,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  barShaft: {
+    flex: 1,
+    height: 16,
+    backgroundColor: '#888',
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+  },
   plateVisual: { marginHorizontal: 1, borderRadius: 2 },
+  extraPlateVisual: { borderWidth: 1.5 },
+  sleeveDivider: { width: 2, height: 42, marginHorizontal: 3, borderRadius: 1 },
   undoBtn: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 },
-  plateBtn: { minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 16, backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: 8, borderWidth: 1, minWidth: '22%', alignItems: 'center' },
+  plateBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 8,
+    borderWidth: 1,
+    minWidth: '22%',
+    alignItems: 'center',
+  },
   plateBtnText: { fontWeight: 'bold', fontSize: 14 },
   applyBtn: { minHeight: 48, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   applyBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  supersetInputRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  supersetInputCol: { flex: 1 },
+  inputLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
+  supersetWeightInput: {
+    minHeight: 46,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  hintBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  hintText: { flex: 1, fontSize: 13, lineHeight: 19 },
+  guideCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 12,
+    gap: 10,
+  },
+  guideHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  guideTitle: { fontSize: 14, fontWeight: 'bold' },
+  changesBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  changesBadgeText: { color: '#ffffff', fontSize: 11, fontWeight: 'bold' },
+  guideBlock: { gap: 6 },
+  guideSubLabel: { fontSize: 12, fontWeight: '600' },
+  plateChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  plateChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  plateChipText: { fontSize: 13, fontWeight: 'bold' },
+  emptyPlateText: { fontSize: 12 },
+  sameWeightText: { fontSize: 13, fontWeight: '600' },
+  supersetWeightCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  supersetWeightHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  supersetWeightTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  supersetWeightLabel: { fontSize: 12, fontWeight: '600' },
+  supersetWeightValue: { fontSize: 17, fontWeight: 'bold' },
+  miniApplyBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    minHeight: 30,
+    justifyContent: 'center',
+  },
+  miniApplyBtnText: { fontSize: 12, fontWeight: '700' },
+  approxNoteText: { fontSize: 11 },
+  supersetBarVisualizer: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#000',
+    borderRadius: 8,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  supersetBreakdownText: { fontSize: 12 },
 });
