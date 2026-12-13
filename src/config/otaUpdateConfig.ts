@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.93',
+  version: '2.3.94',
   title: {
-    ja: '📏 米海軍式のサイズ(cm)記録 ＆ 推移グラフ確認に対応',
-    en: '📏 US Navy Circumference (cm) Logging & Progression Chart',
+    ja: '📝 Obsidian体組成出力の周径維持 ＆ 算出元出力に対応',
+    en: '📝 Preserve Circumferences & Source Label in Obsidian Export',
   },
   notes: {
     ja: [
-      '体組成履歴グラフの指標に「ウエスト (cm)」「首回り (cm)」「ヒップ (cm)」を追加し、日/週/月/年の推移を確認できるようにしました。',
-      '米海軍式カードに「サイズ(cm)のみ保存」と「cm推移を見る」を追加し、記録済みcmや前回比を確認できるようにしました。',
+      'Obsidianへの一括・定時エクスポート時にも、身長・首回り・ウエスト・ヒップ・手首・足首（cm）が消えずに出力されるよう統一しました。',
+      'リアルタイム出力・一括出力の両方で体組成の算出元（navy_calc 等）を出力するようにしました。',
     ],
     en: [
-      'Added Waist, Neck, and Hip (cm) metrics to the body composition progression chart and history list.',
-      'Added "Save cm only" and "View cm trend" actions with recorded cm diff display in the US Navy calculator card.',
+      'Unified batch/scheduled Obsidian exports to include height and circumference measurements (neck, waist, hip, wrist, ankle).',
+      'Added the data source label (e.g., navy_calc) to both real-time and batch Obsidian body composition exports.',
     ],
   },
 };
