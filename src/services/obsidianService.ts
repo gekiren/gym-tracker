@@ -389,6 +389,7 @@ export {
   buildWorkoutObsidianNoteName,
   formatWorkoutToObsidianMarkdown,
   formatDailyLogToObsidianMarkdown,
+  formatBodyCompositionMeasurementLines,
   fetchDayLifelogData,
   formatExerciseToObsidianMarkdown,
   formatRoutineToObsidianMarkdown,
@@ -402,6 +403,7 @@ import {
   buildWorkoutObsidianNoteName,
   formatWorkoutToObsidianMarkdown,
   formatDailyLogToObsidianMarkdown,
+  formatBodyCompositionMeasurementLines,
   fetchDayLifelogData,
   formatExerciseToObsidianMarkdown,
   formatRoutineToObsidianMarkdown,
@@ -1177,14 +1179,9 @@ export const exportBodyCompositionToObsidian = async (
       `- 📉 **体脂肪率**: ${log.body_fat_rate !== null ? `${log.body_fat_rate.toFixed(1)} %` : '--'}`,
       `- 💪 **除脂肪体重 (LBM)**: ${log.lbm !== null ? `${log.lbm.toFixed(1)} kg` : '--'}`,
       `- 🧬 **骨格筋量**: ${log.muscle_mass !== null ? `${log.muscle_mass.toFixed(1)} kg` : '--'}`,
+      ...formatBodyCompositionMeasurementLines(log),
     ];
 
-    if (log.height) lines.push(`- 📏 **身長**: ${log.height} cm`);
-    if (log.neck) lines.push(`- 📐 **首回り**: ${log.neck} cm`);
-    if (log.waist) lines.push(`- 📐 **ウエスト**: ${log.waist} cm`);
-    if (log.hip) lines.push(`- 📐 **ヒップ**: ${log.hip} cm`);
-    if (log.wrist) lines.push(`- 🦴 **手首最小囲**: ${log.wrist} cm`);
-    if (log.ankle) lines.push(`- 🦴 **足首最小囲**: ${log.ankle} cm`);
     if (log.memo) lines.push(`- 📝 **メモ**: ${log.memo}`);
 
     const newContent = lines.join('\n');

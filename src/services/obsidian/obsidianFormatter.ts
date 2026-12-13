@@ -216,6 +216,33 @@ export const buildWorkoutObsidianNoteName = (
   return includeExtension ? `${baseName}.md` : baseName;
 };
 
+const BODY_MEASUREMENT_FIELDS: { key: string; icon: string; label: string }[] = [
+  { key: 'height', icon: '📏', label: '身長' },
+  { key: 'neck', icon: '📐', label: '首回り' },
+  { key: 'waist', icon: '📐', label: 'ウエスト' },
+  { key: 'hip', icon: '📐', label: 'ヒップ' },
+  { key: 'wrist', icon: '🦴', label: '手首最小囲' },
+  { key: 'ankle', icon: '🦴', label: '足首最小囲' },
+];
+
+/**
+ * 体組成ログの周径・身長および算出元(source)のMarkdown行を生成する
+ */
+export const formatBodyCompositionMeasurementLines = (log: any): string[] => {
+  if (!log) return [];
+  const lines: string[] = [];
+  for (const field of BODY_MEASUREMENT_FIELDS) {
+    const val = log[field.key];
+    if (val !== null && val !== undefined && val !== '' && Number(val) > 0) {
+      lines.push(`- ${field.icon} **${field.label}**: ${val} cm`);
+    }
+  }
+  if (typeof log.source === 'string' && log.source.trim().length > 0) {
+    lines.push(`- 🏷️ **算出元**: ${log.source.trim()}`);
+  }
+  return lines;
+};
+
 /**
  * 統合デイリーノート用の Markdown を生成
  */
@@ -348,13 +375,23 @@ export const formatDailyLogToObsidianMarkdown = (
     (bodyCompositionLog.weight != null ||
       bodyCompositionLog.body_fat_rate != null ||
       bodyCompositionLog.lbm != null ||
-      bodyCompositionLog.muscle_mass != null)
+      bodyCompositionLog.muscle_mass != null ||
+      bodyCompositionLog.height != null ||
+      bodyCompositionLog.neck != null ||
+      bodyCompositionLog.waist != null ||
+      bodyCompositionLog.hip != null ||
+      bodyCompositionLog.wrist != null ||
+      bodyCompositionLog.ankle != null)
   ) {
     md += `### ⚖️ 体組成\n`;
     if (bodyCompositionLog.weight != null) md += `- **体重**: ${Number(bodyCompositionLog.weight).toFixed(1)} kg\n`;
     if (bodyCompositionLog.body_fat_rate != null) md += `- **体脂肪率**: ${Number(bodyCompositionLog.body_fat_rate).toFixed(1)} %\n`;
     if (bodyCompositionLog.lbm != null) md += `- **除脂肪体重 (LBM)**: ${Number(bodyCompositionLog.lbm).toFixed(1)} kg\n`;
     if (bodyCompositionLog.muscle_mass != null) md += `- **骨格筋量**: ${Number(bodyCompositionLog.muscle_mass).toFixed(1)} kg\n`;
+    const measurementLines = formatBodyCompositionMeasurementLines(bodyCompositionLog);
+    if (measurementLines.length > 0) {
+      md += `${measurementLines.join('\n')}\n`;
+    }
     md += `\n`;
   }
 

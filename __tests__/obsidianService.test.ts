@@ -258,4 +258,38 @@ describe('obsidianService - platform guards and exportBodyComposition setting', 
     await expect(exportAllDataToObsidian()).rejects.toThrow('Android');
     expect(FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync).not.toHaveBeenCalled();
   });
+
+  it('writes circumferences and source label in exportBodyCompositionToObsidian', async () => {
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock)
+      .mockResolvedValueOnce(['content://vault/root/TreNote'])
+      .mockResolvedValueOnce(['content://vault/root/TreNote/Daily'])
+      .mockResolvedValueOnce([]);
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockResolvedValueOnce(
+      'content://vault/root/TreNote/Daily/TreNote_2026-12-13.md'
+    );
+    (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValueOnce(undefined);
+
+    const ok = await exportBodyCompositionToObsidian({
+      ...sampleBodyLog,
+      date: '2026-12-13',
+      height: 175,
+      neck: 38,
+      waist: 80,
+      hip: 92,
+      wrist: 17,
+      ankle: 22,
+      source: 'navy_calc',
+    });
+
+    expect(ok).toBe(true);
+    const writtenText = (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mock.calls[0]?.[1] as string;
+    expect(writtenText).toContain('## ⚖️ 体組成＆筋肥大限界 (2026-12-13)');
+    expect(writtenText).toContain('- 📏 **身長**: 175 cm');
+    expect(writtenText).toContain('- 📐 **首回り**: 38 cm');
+    expect(writtenText).toContain('- 📐 **ウエスト**: 80 cm');
+    expect(writtenText).toContain('- 📐 **ヒップ**: 92 cm');
+    expect(writtenText).toContain('- 🦴 **手首最小囲**: 17 cm');
+    expect(writtenText).toContain('- 🦴 **足首最小囲**: 22 cm');
+    expect(writtenText).toContain('- 🏷️ **算出元**: navy_calc');
+  });
 });

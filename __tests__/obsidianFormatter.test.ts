@@ -167,6 +167,64 @@ describe('obsidianFormatter - formatDailyLogToObsidianMarkdown', () => {
     expect(md).toContain('![[2026-11-19_health]]');
     expect(md).toContain('### 📝 雑記・体調メモ\n\n体調良好');
   });
+
+  it('includes height, circumferences (neck/waist/hip/wrist/ankle), and source in body section', () => {
+    const md = formatDailyLogToObsidianMarkdown(
+      '2026-12-13',
+      [],
+      [],
+      [],
+      [],
+      undefined,
+      {
+        weight: 70.0,
+        body_fat_rate: 15.0,
+        lbm: 59.5,
+        muscle_mass: 33.0,
+        height: 175,
+        neck: 38,
+        waist: 80,
+        hip: 92,
+        wrist: 17,
+        ankle: 22,
+        source: 'navy_calc',
+      }
+    );
+
+    expect(md).toContain('### ⚖️ 体組成');
+    expect(md).toContain('- 📏 **身長**: 175 cm');
+    expect(md).toContain('- 📐 **首回り**: 38 cm');
+    expect(md).toContain('- 📐 **ウエスト**: 80 cm');
+    expect(md).toContain('- 📐 **ヒップ**: 92 cm');
+    expect(md).toContain('- 🦴 **手首最小囲**: 17 cm');
+    expect(md).toContain('- 🦴 **足首最小囲**: 22 cm');
+    expect(md).toContain('- 🏷️ **算出元**: navy_calc');
+  });
+
+  it('renders body section even when only circumference measurements are logged', () => {
+    const md = formatDailyLogToObsidianMarkdown(
+      '2026-12-13',
+      [],
+      [],
+      [],
+      [],
+      undefined,
+      {
+        weight: null,
+        body_fat_rate: null,
+        lbm: null,
+        muscle_mass: null,
+        neck: 37.5,
+        waist: 79.0,
+        source: 'manual',
+      }
+    );
+
+    expect(md).toContain('### ⚖️ 体組成');
+    expect(md).toContain('- 📐 **首回り**: 37.5 cm');
+    expect(md).toContain('- 📐 **ウエスト**: 79 cm');
+    expect(md).toContain('- 🏷️ **算出元**: manual');
+  });
 });
 
 describe('obsidianFormatter - fetchDayLifelogData exportBodyComposition flag', () => {
