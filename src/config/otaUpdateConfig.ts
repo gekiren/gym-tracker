@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.92',
+  version: '2.3.93',
   title: {
-    ja: '⚖️ AI体組成のHealth Connect自動連携 ＆ 同期期間選択に対応',
-    en: '⚖️ Auto-Sync AI Body Metrics to Health Connect & Period Selector',
+    ja: '📏 米海軍式のサイズ(cm)記録 ＆ 推移グラフ確認に対応',
+    en: '📏 US Navy Circumference (cm) Logging & Progression Chart',
   },
   notes: {
     ja: [
-      'Google Drive AI連携から反映された体重・体脂肪率などの体組成データを、設定ON時に自動でHealth Connectへ書き込むようにしました。',
-      'Health Connect連携画面の手動一括書き込みにて、対象期間を「7日 / 30日 / 90日 / 全期間」から選択できるようにしました。',
+      '体組成履歴グラフの指標に「ウエスト (cm)」「首回り (cm)」「ヒップ (cm)」を追加し、日/週/月/年の推移を確認できるようにしました。',
+      '米海軍式カードに「サイズ(cm)のみ保存」と「cm推移を見る」を追加し、記録済みcmや前回比を確認できるようにしました。',
     ],
     en: [
-      'Body composition entries applied via Google Drive AI proposals now automatically write to Health Connect when auto-write is enabled.',
-      'Added a selectable date range (7 days / 30 days / 90 days / All time) for manual Health Connect batch writes.',
+      'Added Waist, Neck, and Hip (cm) metrics to the body composition progression chart and history list.',
+      'Added "Save cm only" and "View cm trend" actions with recorded cm diff display in the US Navy calculator card.',
     ],
   },
 };
