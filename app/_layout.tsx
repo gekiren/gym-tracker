@@ -7,7 +7,6 @@ import { View, ActivityIndicator, Text, TouchableOpacity, StyleSheet, Alert, App
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import * as Updates from 'expo-updates';
-import mobileAds from 'react-native-google-mobile-ads';
 import { initDB, getSettings, saveSetting, triggerBackgroundBackup } from '../src/db/database';
 import { useAppTheme } from '../src/theme';
 import { useWorkoutStore } from '../src/store/workoutStore';
@@ -304,18 +303,6 @@ export default function RootLayout() {
 
       // 6.55 2階層クラス・XP・実績メダルの初期化とレトロアクティブ計算
       await initGamificationState(storedSettings);
-
-      const currentSettings = useSettingsStore.getState().settings;
-      if (!currentSettings.isPremium && !currentSettings.isEarlyAdopter) {
-        mobileAds()
-          .initialize()
-          .then((adapterStatuses) => {
-            console.log('Google Mobile Ads SDK initialized successfully:', adapterStatuses);
-          })
-          .catch((err) => {
-            console.warn('Failed to initialize Google Mobile Ads SDK:', err);
-          });
-      }
 
       // 6.6 OTA再起動フラグの判定とトップ画面（ダッシュボード）確実化
       const isOtaReload = storedSettings['ota_reload_in_progress'] === '1';

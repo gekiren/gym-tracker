@@ -13,6 +13,7 @@
 | :--- | :--- | :--- |
 | **AIコーチ（AIパーソナルトレーナー）** | タブチャット画面、ワークアウト中/完了後/履歴からのコンテキスト連携相談、トークン利用枠管理、Cloudflare Worker `/api/chat` 連携 | [ai-coach-architecture.md](./ai-coach-architecture.md) |
 | **AI音声入力アシスタント（音声AI / AIコンパニオン）** | WebView + Aqua Voice 文字起こし + Gemini 構造化解析による音声一括記録、パーソナライズ記憶、ホームカード、Androidウィジェット連携 | [ai-voice-assistant-architecture.md](./ai-voice-assistant-architecture.md) |
+| **Google AdMob 広告（バナー / リワードインタースティシャル）** | ベーシックプラン限定バナー（自己プロモフォールバック付き）、トレ完了時リワードスキップ制御、Webスタブ・タブ余白設計（2026-12-13 凍結） | [ads-admob-architecture.md](./ads-admob-architecture.md) |
 
 ---
 
@@ -27,6 +28,9 @@
 - [src/services/aiCoachService.ts](./archived-code/src/services/aiCoachService.ts) — AIコーチ通信＆コンテキスト構築サービス（※栄養AI関連関数は `src/services/nutritionAiService.ts` へ分離済み）
 - [src/services/aiCompanionSyncService.ts](./archived-code/src/services/aiCompanionSyncService.ts) — WebView `SYNC_DATA` 受信＆SQLite保存サービス
 - [src/config/aiConfig.ts](./archived-code/src/config/aiConfig.ts) — `AI_CONFIG.status` 緊急スイッチ設定
+- [components/AdBanner.tsx](./archived-code/components/AdBanner.tsx) — AdMob バナー広告コンポーネント（自己プロモーションフォールバック付き）
+- [src/config/adConfig.ts](./archived-code/src/config/adConfig.ts) — AdMob ユニットID設定
+- [src/config/adConfig.web.ts](./archived-code/src/config/adConfig.web.ts) — AdMob Web スタブ
 
 ### 2. プロジェクト内にそのまま残しているバックエンド／Web資産
 - [ai-companion-web/](../../ai-companion-web/) — 音声AIアシスタント用 Web フロントエンド（React + Vite）および Cloudflare Worker (`src/worker.ts`)

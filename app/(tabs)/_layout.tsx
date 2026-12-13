@@ -1,11 +1,9 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, View } from 'react-native';
-import AdBanner from '../../components/AdBanner';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../src/theme';
 import { useTranslation } from 'react-i18next';
-import { useSettingsStore } from '../../src/store/settingsStore';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,26 +11,13 @@ export default function TabLayout() {
   const { colors } = useAppTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const isPremium = useSettingsStore(state => state.settings.isPremium);
-  const isEarly = useSettingsStore(state => state.settings.isEarlyAdopter);
-  const isPremiumOrEarly = isPremium || isEarly;
 
-  // Calculate tab padding and height dynamically based on safe area insets.
-  // If Premium/Early, the tab bar is at the bottom of the screen.
-  // If Basic plan, the tab bar sits above the AdBanner, so it doesn't need safe area bottom padding.
-  const baseHeight = Platform.OS === 'ios'
-    ? (isPremiumOrEarly ? 60 : 64)
-    : (isPremiumOrEarly ? 52 : 60);
-
-  const defaultPaddingBottom = Platform.OS === 'ios'
-    ? (isPremiumOrEarly ? 28 : 12)
-    : (isPremiumOrEarly ? 32 : 8);
-
-  const tabPaddingBottom = isPremiumOrEarly
-    ? (Platform.OS === 'android'
-        ? Math.max(insets.bottom + 12, defaultPaddingBottom)
-        : Math.max(insets.bottom, defaultPaddingBottom))
-    : defaultPaddingBottom;
+  const baseHeight = Platform.OS === 'ios' ? 60 : 52;
+  const defaultPaddingBottom = Platform.OS === 'ios' ? 28 : 32;
+  const tabPaddingBottom =
+    Platform.OS === 'android'
+      ? Math.max(insets.bottom + 12, defaultPaddingBottom)
+      : Math.max(insets.bottom, defaultPaddingBottom);
 
   const tabHeight = baseHeight + tabPaddingBottom;
 
@@ -93,7 +78,6 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
-    {!isPremiumOrEarly && <AdBanner />}
     </View>
   );
 }

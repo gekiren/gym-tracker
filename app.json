@@ -137,13 +137,6 @@
           "cameraPermission": "食事の写真を撮影してAI栄養解析するためにカメラを使用します。"
         }
       ],
-      [
-        "react-native-google-mobile-ads",
-        {
-          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
-          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
-        }
-      ],
       "expo-localization",
       "expo-calendar",
       "@react-native-google-signin/google-signin"

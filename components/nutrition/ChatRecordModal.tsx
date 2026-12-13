@@ -14,7 +14,7 @@ import {
   Platform,
 } from 'react-native';
 import { NutritionAIResult, analyzeMealText } from '../../src/services/nutritionAiService';
-import { copyAIDebugLogsToClipboard } from '../../src/utils/debugLogStore';
+import { copyAIDebugLogsToClipboard, isStagingOrDev } from '../../src/utils/debugLogStore';
 import { MealLog } from '../../src/db/types';
 import { useAppTheme } from '../../src/theme';
 import { getDefaultMealType, getCurrentTimeStr } from '../../src/utils/nutritionUtils';
@@ -69,13 +69,19 @@ export default function ChatRecordModal({ visible, onClose, onSave, selectedDate
       const res = await analyzeMealText(textInput.trim());
       setResult(res);
     } catch (err: any) {
+      const buttons: Array<{ text: string; style?: 'cancel' | 'default' | 'destructive'; onPress?: () => void }> = [
+        { text: 'OK', style: 'cancel' },
+      ];
+      if (isStagingOrDev()) {
+        buttons.push({
+          text: '📋 通信ログをコピー',
+          onPress: () => copyAIDebugLogsToClipboard(true),
+        });
+      }
       Alert.alert(
         '解析エラー',
         err.message || 'AI栄養解析に失敗しました。通信環境を確認してください。',
-        [
-          { text: 'OK', style: 'cancel' },
-          { text: '📋 通信ログをコピー', onPress: () => copyAIDebugLogsToClipboard(true) }
-        ]
+        buttons
       );
     } finally {
       setIsLoading(false);

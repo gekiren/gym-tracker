@@ -48,8 +48,8 @@ export function PaywallModal({
               <Ionicons name="star" size={24} color={colors.primary} />
             </View>
             <View style={styles.paywallFeatureInfo}>
-              <Text style={[styles.paywallFeatureTitle, { color: colors.text }]}>{t('ui.profile.paywall.features.ad_free_all_features.title')}</Text>
-              <Text style={[styles.paywallFeatureDesc, { color: colors.textMuted }]}>{t('ui.profile.paywall.features.ad_free_all_features.desc')}</Text>
+              <Text style={[styles.paywallFeatureTitle, { color: colors.text }]}>{t('ui.profile.paywall.features.full_features_unlock.title')}</Text>
+              <Text style={[styles.paywallFeatureDesc, { color: colors.textMuted }]}>{t('ui.profile.paywall.features.full_features_unlock.desc')}</Text>
             </View>
           </View>
 

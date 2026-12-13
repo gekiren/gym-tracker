@@ -24,7 +24,7 @@ export const ClassUpModal: React.FC = () => {
     (state) => state.clearPendingRetroactiveSummary
   );
 
-  // ワークアウト完了画面表示中は広告（AdMob）と衝突しないよう保留する
+  // ワークアウト完了画面表示中は完了画面のモーダルと衝突しないよう保留する
   const isOnWorkoutCompletion = pathname === '/workout-completion';
   const showClassUp = !isOnWorkoutCompletion && Boolean(pendingClassUp);
   const showRetroSummary =

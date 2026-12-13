@@ -24,10 +24,6 @@ export default function WorkoutCompletionScreen() {
     t,
     completionData,
     settings,
-    rewardModalVisible,
-    setRewardModalVisible,
-    rewardResult,
-    showAdPreview,
     sharePattern,
     isSharing,
     patternModalVisible,
@@ -56,7 +52,7 @@ export default function WorkoutCompletionScreen() {
         <TouchableOpacity
           style={styles.topBackButton}
           onPress={handleDone}
-          disabled={isSharing || showAdPreview}
+          disabled={isSharing}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }}
           accessibilityRole="button"
           accessibilityLabel={t('ui.common.back')}
@@ -128,10 +124,6 @@ export default function WorkoutCompletionScreen() {
       <WorkoutCompletionModals
         patternModalVisible={patternModalVisible}
         setPatternModalVisible={setPatternModalVisible}
-        rewardModalVisible={rewardModalVisible}
-        setRewardModalVisible={setRewardModalVisible}
-        rewardResult={rewardResult}
-        showAdPreview={showAdPreview}
         onShare={handleShare}
         t={t}
       />

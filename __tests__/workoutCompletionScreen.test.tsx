@@ -80,10 +80,6 @@ const createHookResult = (overrides: Record<string, unknown> = {}) => ({
     bodyWeight: 70,
     displayFields: { showRpe: true, show1RM: true },
   },
-  rewardModalVisible: false,
-  setRewardModalVisible: jest.fn(),
-  rewardResult: null,
-  showAdPreview: false,
   sharePattern: 'A' as const,
   isSharing: false,
   patternModalVisible: false,
@@ -117,24 +113,10 @@ describe('WorkoutCompletionScreen', () => {
     expect(handleDone).toHaveBeenCalledTimes(2);
   });
 
-  it('共有処理中または広告プレビュー中は上部戻るボタンが無効化される', async () => {
+  it('共有処理中は上部戻るボタンが無効化される', async () => {
     const handleDone = jest.fn();
     mockedUseWorkoutCompletion.mockReturnValue(
       createHookResult({ handleDone, isSharing: true })
-    );
-
-    await render(<WorkoutCompletionScreen />);
-
-    const topBackButton = screen.getByLabelText('ui.common.back');
-    expect(topBackButton).toBeDisabled();
-    await fireEvent.press(topBackButton);
-    expect(handleDone).not.toHaveBeenCalled();
-  });
-
-  it('広告プレビュー中も上部戻るボタンが無効化される', async () => {
-    const handleDone = jest.fn();
-    mockedUseWorkoutCompletion.mockReturnValue(
-      createHookResult({ handleDone, showAdPreview: true })
     );
 
     await render(<WorkoutCompletionScreen />);

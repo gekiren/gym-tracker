@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.94',
+  version: '2.3.95',
   title: {
-    ja: '📝 Obsidian体組成出力の周径維持 ＆ 算出元出力に対応',
-    en: '📝 Preserve Circumferences & Source Label in Obsidian Export',
+    ja: '✨ 広告の廃止 ＆ 画面表示の改善',
+    en: '✨ Ad Removal & UI Improvements',
   },
   notes: {
     ja: [
-      'Obsidianへの一括・定時エクスポート時にも、身長・首回り・ウエスト・ヒップ・手首・足首（cm）が消えずに出力されるよう統一しました。',
-      'リアルタイム出力・一括出力の両方で体組成の算出元（navy_calc 等）を出力するようにしました。',
+      'アプリ内の広告表示を廃止し、より快適にご利用いただけるようになりました。',
+      '食事チャット解析エラー時のデバッグ表示をステージング環境のみに整理しました。',
     ],
     en: [
-      'Unified batch/scheduled Obsidian exports to include height and circumference measurements (neck, waist, hip, wrist, ankle).',
-      'Added the data source label (e.g., navy_calc) to both real-time and batch Obsidian body composition exports.',
+      'Removed all in-app advertisements for a cleaner and faster experience.',
+      'Restricted AI debug log copy button on meal chat errors to staging/dev builds.',
     ],
   },
 };
