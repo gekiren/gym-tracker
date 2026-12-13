@@ -8,8 +8,10 @@ import { calculateNavyBodyFat } from '../../src/utils/bodyCalculators';
 import { useBodyStore } from '../../src/store/bodyStore';
 
 interface NavyFatCalculatorCardProps {
+  selectedDate: string;
   currentLog: BodyCompositionLog | null;
   latestLog: BodyCompositionLog | null;
+  historyLogs?: BodyCompositionLog[];
   onApplyBodyFat: (
     bodyFatRate: number,
     neck: number,
@@ -17,13 +19,24 @@ interface NavyFatCalculatorCardProps {
     hip?: number,
     height?: number
   ) => void;
+  onSaveMeasurementsOnly?: (
+    neck: number,
+    waist: number,
+    hip?: number,
+    height?: number
+  ) => void;
+  onOpenCmHistory?: () => void;
   onOpenGuide: () => void;
 }
 
 export default function NavyFatCalculatorCard({
+  selectedDate,
   currentLog,
   latestLog,
+  historyLogs = [],
   onApplyBodyFat,
+  onSaveMeasurementsOnly,
+  onOpenCmHistory,
   onOpenGuide,
 }: NavyFatCalculatorCardProps) {
   const { colors, spacing } = useAppTheme();
@@ -66,11 +79,12 @@ export default function NavyFatCalculatorCard({
 
   const [result, setResult] = useState<NavyBodyFatResult | null>(null);
 
-  // 日付が切り替わった時（または初期ロード時）のみローカル入力値を同期
-  const lastDateRef = useRef<string | undefined>(undefined);
+  // 日付が切り替わった時または該当日の保存ログが更新された時にローカル入力値を同期
+  const lastSyncSigRef = useRef<string | undefined>(undefined);
+  const currentSyncSig = `${selectedDate}|${currentLog?.id ?? 'none'}|${currentLog?.neck ?? ''}|${currentLog?.waist ?? ''}|${currentLog?.hip ?? ''}|${currentLog?.height ?? ''}`;
   useEffect(() => {
-    if (lastDateRef.current !== currentLog?.date) {
-      lastDateRef.current = currentLog?.date;
+    if (lastSyncSigRef.current !== currentSyncSig) {
+      lastSyncSigRef.current = currentSyncSig;
       const valNeck = currentLog?.neck ?? savedMeasurements.neck ?? latestLog?.neck;
       setNeckStr(valNeck !== undefined && valNeck !== null ? String(valNeck) : '');
 
@@ -83,7 +97,7 @@ export default function NavyFatCalculatorCard({
       const valHeight = currentLog?.height ?? savedMeasurements.height ?? latestLog?.height;
       setHeightStr(valHeight !== undefined && valHeight !== null ? String(valHeight) : '170');
     }
-  }, [currentLog?.date]);
+  }, [currentSyncSig, currentLog, savedMeasurements, latestLog]);
 
   // 入力変更ハンドラ（即時State更新 ＆ バックグラウンド永続化）
   const handleNeckChange = (val: string) => {
@@ -156,6 +170,42 @@ export default function NavyFatCalculatorCard({
     const h = parseFloat(heightStr);
     onApplyBodyFat(result.bodyFatRate, neck, waist, hip, isNaN(h) || h <= 0 ? undefined : h);
   };
+
+  const canSaveCmOnly = useMemo(() => {
+    const neck = parseFloat(neckStr);
+    const waist = parseFloat(waistStr);
+    const hip = parseFloat(hipStr);
+    if (!(neck > 0 && waist > 0)) return false;
+    if (gender === 'female' && !(hip > 0)) return false;
+    return true;
+  }, [neckStr, waistStr, hipStr, gender]);
+
+  const handleSaveCmOnly = () => {
+    if (!canSaveCmOnly || !onSaveMeasurementsOnly) return;
+    const neck = parseFloat(neckStr);
+    const waist = parseFloat(waistStr);
+    const hip = gender === 'female' ? parseFloat(hipStr) : undefined;
+    const h = parseFloat(heightStr);
+    onSaveMeasurementsOnly(neck, waist, hip, isNaN(h) || h <= 0 ? undefined : h);
+  };
+
+  const recordedCmItems = useMemo(() => {
+    if (!currentLog) return [];
+    const prevLog = historyLogs.find(
+      (b) => b.date < selectedDate && (b.neck || b.waist || b.hip)
+    );
+    const fmtDiff = (cur: number | null, prev: number | null | undefined) => {
+      if (cur === null || !prev) return '';
+      const diff = Number((cur - prev).toFixed(1));
+      if (diff === 0) return ' (±0)';
+      return ` (${diff > 0 ? '+' : ''}${diff.toFixed(1)})`;
+    };
+    const items: string[] = [];
+    if (currentLog.neck) items.push(`首 ${currentLog.neck}cm${fmtDiff(currentLog.neck, prevLog?.neck)}`);
+    if (currentLog.waist) items.push(`ウエスト ${currentLog.waist}cm${fmtDiff(currentLog.waist, prevLog?.waist)}`);
+    if (currentLog.hip) items.push(`ヒップ ${currentLog.hip}cm${fmtDiff(currentLog.hip, prevLog?.hip)}`);
+    return items;
+  }, [currentLog, historyLogs, selectedDate]);
 
   return (
     <View style={styles.card}>
@@ -283,7 +333,7 @@ export default function NavyFatCalculatorCard({
 
           <TouchableOpacity style={styles.applyBtn} onPress={handleApply} activeOpacity={0.7}>
             <Ionicons name="checkmark-circle-outline" size={18} color="#fff" style={{ marginRight: 6 }} />
-            <Text style={styles.applyBtnText}>今日の記録に反映する</Text>
+            <Text style={styles.applyBtnText}>体脂肪率とサイズ(cm)を記録</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -292,6 +342,39 @@ export default function NavyFatCalculatorCard({
           <Text style={styles.placeholderText}>
             首回りとウエスト（女性はヒップ）を入力すると自動計算されます。
           </Text>
+        </View>
+      )}
+
+      {/* 記録済み cm サマリー & 補助アクション */}
+      {recordedCmItems.length > 0 && (
+        <View style={styles.recordedCmBox}>
+          <Ionicons name="resize-outline" size={14} color="#fb923c" style={{ marginRight: 6 }} />
+          <Text style={styles.recordedCmText}>記録済み: {recordedCmItems.join(' / ')}</Text>
+        </View>
+      )}
+
+      {(onSaveMeasurementsOnly || onOpenCmHistory) && (
+        <View style={styles.secondaryActionsRow}>
+          {onSaveMeasurementsOnly && canSaveCmOnly && (
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={handleSaveCmOnly}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="save-outline" size={16} color="#fb923c" style={{ marginRight: 6 }} />
+              <Text style={styles.secondaryBtnText}>サイズ(cm)のみ保存</Text>
+            </TouchableOpacity>
+          )}
+          {onOpenCmHistory && (
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={onOpenCmHistory}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="trending-up-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
+              <Text style={[styles.secondaryBtnText, { color: colors.primary }]}>cm推移を見る</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
     </View>
@@ -463,5 +546,42 @@ const createStyles = (
     fontSize: 12,
     color: colors.textMuted,
     lineHeight: 16,
+  },
+  recordedCmBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(251, 146, 60, 0.08)',
+  },
+  recordedCmText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.text,
+    fontWeight: '600',
+  },
+  secondaryActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  secondaryBtn: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  secondaryBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fb923c',
   },
 });

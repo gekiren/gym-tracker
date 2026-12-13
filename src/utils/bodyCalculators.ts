@@ -1,4 +1,5 @@
 import {
+  BodyCompositionLog,
   Gender,
   NavyBodyFatInput,
   NavyBodyFatResult,
@@ -398,6 +399,85 @@ export function calculateMachoScore(
     category,
     categoryLabel,
     advice,
+  };
+}
+
+export type BodyHistoryMetric =
+  | 'weight'
+  | 'body_fat_rate'
+  | 'muscle_mass'
+  | 'lbm'
+  | 'mf_ratio'
+  | 'macho_score'
+  | 'waist'
+  | 'neck'
+  | 'hip';
+
+/**
+ * 履歴グラフ用に体組成ログから指定メトリクス値とサブ値を抽出する
+ */
+export function extractBodyMetricValue(
+  log: BodyCompositionLog,
+  metric: BodyHistoryMetric,
+  fallbackHeight?: number | null
+): { value: number | null; subValue: number } {
+  let value: number | null = null;
+  let subValue = 0;
+
+  switch (metric) {
+    case 'weight':
+      value = log.weight;
+      subValue = log.body_fat_rate || 0;
+      break;
+    case 'body_fat_rate':
+      value = log.body_fat_rate;
+      subValue = log.weight || 0;
+      break;
+    case 'muscle_mass':
+      value = log.muscle_mass;
+      subValue = log.weight || 0;
+      break;
+    case 'lbm':
+      value = log.lbm;
+      subValue = log.body_fat_rate || 0;
+      break;
+    case 'mf_ratio':
+      if (log.muscle_mass && log.weight && log.body_fat_rate) {
+        const mf = calculateMfRatio(log.muscle_mass, log.weight, log.body_fat_rate);
+        if (mf) {
+          value = mf.mfRatio;
+          subValue = log.muscle_mass;
+        }
+      }
+      break;
+    case 'macho_score': {
+      const h = log.height || fallbackHeight;
+      if (log.weight && log.body_fat_rate && h) {
+        const ms = calculateMachoScore(log.weight, log.body_fat_rate, h);
+        if (ms) {
+          value = ms.score;
+          subValue = ms.fatBonus;
+        }
+      }
+      break;
+    }
+    case 'waist':
+      value = log.waist;
+      subValue = log.neck || 0;
+      break;
+    case 'neck':
+      value = log.neck;
+      subValue = log.waist || 0;
+      break;
+    case 'hip':
+      value = log.hip;
+      subValue = log.waist || 0;
+      break;
+  }
+
+  return {
+    value: value !== null && value !== undefined && Number.isFinite(value) && value > 0 ? value : null,
+    subValue: Number.isFinite(subValue) && subValue > 0 ? subValue : 0,
   };
 }
 

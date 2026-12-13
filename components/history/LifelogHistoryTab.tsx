@@ -35,11 +35,17 @@ import {
 import { getAllBodyLogs } from '../../src/db/repositories/bodyRepository';
 import { BodyCompositionLog } from '../../src/types/bodyComposition';
 import { useBodyStore } from '../../src/store/bodyStore';
-import { calculateMfRatio, calculateMachoScore } from '../../src/utils/bodyCalculators';
+import {
+  BodyHistoryMetric,
+  calculateMachoScore,
+  calculateMfRatio,
+  extractBodyMetricValue,
+} from '../../src/utils/bodyCalculators';
 
 interface LifelogHistoryTabProps {
   type: 'water' | 'time' | 'habit' | 'routine' | 'nutrition' | 'body';
   t: (key: string, options?: any) => string;
+  initialBodyMetric?: BodyHistoryMetric;
 }
 
 interface ChartPoint {
@@ -61,7 +67,11 @@ function createLinearPath(points: { x: number; y: number }[]): string {
   return path;
 }
 
-export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t }) => {
+export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({
+  type,
+  t,
+  initialBodyMetric,
+}) => {
   const { colors, spacing } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, spacing), [colors, spacing]);
   const [loading, setLoading] = useState(true);
@@ -73,12 +83,7 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
     | 'protein'
     | 'fat'
     | 'carbs'
-    | 'weight'
-    | 'body_fat_rate'
-    | 'muscle_mass'
-    | 'lbm'
-    | 'mf_ratio'
-    | 'macho_score'
+    | BodyHistoryMetric
   >('amount');
   const [selectedFilter, setSelectedFilter] = useState<string>('all'); // tag, habitId, or routineId
   const [filterModalVisible, setFilterModalVisible] = useState(false);
@@ -135,7 +140,7 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
             setNutritionGoals(nGoals);
           }
         } else if (type === 'body') {
-          const bLogs = await getAllBodyLogs(100);
+          const bLogs = await getAllBodyLogs(null);
           if (isMounted) {
             setBodyLogs(bLogs);
           }
@@ -197,9 +202,9 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
     } else if (type === 'water') {
       setChartMetric('amount');
     } else if (type === 'body') {
-      setChartMetric('weight');
+      setChartMetric(initialBodyMetric || 'weight');
     }
-  }, [type]);
+  }, [type, initialBodyMetric]);
 
   // 2. Filtered & Aggregated Data Points for SVG Chart
   const chartPoints = useMemo<ChartPoint[]>(() => {
@@ -315,38 +320,11 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
       const fallbackHeight = bodyLogs.find((b) => b.height && b.height > 0)?.height || null;
 
       bodyLogs.forEach((log) => {
-        let val: number | null = null;
-        let subVal: number = 0;
-        if (chartMetric === 'weight') {
-          val = log.weight;
-          subVal = log.body_fat_rate || 0;
-        } else if (chartMetric === 'body_fat_rate') {
-          val = log.body_fat_rate;
-          subVal = log.weight || 0;
-        } else if (chartMetric === 'muscle_mass') {
-          val = log.muscle_mass;
-          subVal = log.weight || 0;
-        } else if (chartMetric === 'lbm') {
-          val = log.lbm;
-          subVal = log.body_fat_rate || 0;
-        } else if (chartMetric === 'mf_ratio') {
-          if (log.muscle_mass && log.weight && log.body_fat_rate) {
-            const mf = calculateMfRatio(log.muscle_mass, log.weight, log.body_fat_rate);
-            if (mf) {
-              val = mf.mfRatio;
-              subVal = log.muscle_mass;
-            }
-          }
-        } else if (chartMetric === 'macho_score') {
-          const h = log.height || fallbackHeight;
-          if (log.weight && log.body_fat_rate && h) {
-            const ms = calculateMachoScore(log.weight, log.body_fat_rate, h);
-            if (ms) {
-              val = ms.score;
-              subVal = ms.fatBonus;
-            }
-          }
-        }
+        const { value: val, subValue: subVal } = extractBodyMetricValue(
+          log,
+          chartMetric as BodyHistoryMetric,
+          fallbackHeight
+        );
 
         if (val === null || val === undefined || isNaN(val) || val <= 0) return;
 
@@ -404,7 +382,7 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
       subValue: parseFloat(item.subValue.toFixed(1)),
       date: item.date,
     }));
-  }, [type, waterLogs, timeLogs, habitLogs, routines, mealLogs, chartScale, chartMetric, selectedFilter]);
+  }, [type, waterLogs, timeLogs, habitLogs, routines, mealLogs, bodyLogs, chartScale, chartMetric, selectedFilter]);
 
   // Active Selected Point Calculation
   const activeIndex =
@@ -518,6 +496,9 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
       if (chartMetric === 'lbm') return t('ui.history.chart_title_body_lbm') || '最近の除脂肪体重(LBM)推移 (kg)';
       if (chartMetric === 'mf_ratio') return t('ui.history.chart_title_body_mf_ratio') || '最近の筋肉・脂肪比 (MF比) 推移';
       if (chartMetric === 'macho_score') return t('ui.history.chart_title_body_macho_score') || '最近のマッチョスコア (MS) 推移 (pt)';
+      if (chartMetric === 'waist') return t('ui.history.chart_title_body_waist') || '最近のウエスト推移 (cm)';
+      if (chartMetric === 'neck') return t('ui.history.chart_title_body_neck') || '最近の首回り推移 (cm)';
+      if (chartMetric === 'hip') return t('ui.history.chart_title_body_hip') || '最近のヒップ推移 (cm)';
     } else if (type === 'time') {
       return selectedFilter === 'all'
         ? (t('ui.history.chart_title_time') || '最近の活動時間 (時間)')
@@ -554,6 +535,8 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
         return { valStr: point.value.toFixed(2), unitStr: '比' };
       } else if (chartMetric === 'macho_score') {
         return { valStr: point.value.toFixed(1), unitStr: 'pt' };
+      } else if (chartMetric === 'waist' || chartMetric === 'neck' || chartMetric === 'hip') {
+        return { valStr: point.value.toFixed(1), unitStr: 'cm' };
       } else {
         return { valStr: point.value.toFixed(1), unitStr: 'kg' };
       }
@@ -943,6 +926,34 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
                   </View>
                   {chartMetric === 'macho_score' && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
                 </TouchableOpacity>
+
+                {([
+                  { key: 'waist', titleKey: 'ui.history.metric_waist', fallback: 'ウエスト', desc: '米海軍式等で記録したウエスト（cm）の推移を表示します' },
+                  { key: 'neck', titleKey: 'ui.history.metric_neck', fallback: '首回り', desc: '米海軍式等で記録した首回り（cm）の推移を表示します' },
+                  { key: 'hip', titleKey: 'ui.history.metric_hip', fallback: 'ヒップ', desc: '米海軍式等で記録したヒップ（cm）の推移を表示します' },
+                ] as const).map((cmOpt) => (
+                  <TouchableOpacity
+                    key={cmOpt.key}
+                    style={[styles.metricOptionItem, chartMetric === cmOpt.key && styles.metricOptionItemActive]}
+                    onPress={() => {
+                      setChartMetric(cmOpt.key);
+                      setSelectedIndex(null);
+                      setMetricModalVisible(false);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.optionIconBox, chartMetric === cmOpt.key && styles.optionIconBoxActive]}>
+                      <Ionicons name="resize-outline" size={20} color={chartMetric === cmOpt.key ? colors.primary : colors.textMuted} />
+                    </View>
+                    <View style={styles.optionTextContent}>
+                      <Text style={[styles.optionTitle, chartMetric === cmOpt.key && styles.optionTitleActive]}>
+                        {t(cmOpt.titleKey) || cmOpt.fallback} (cm)
+                      </Text>
+                      <Text style={styles.optionSub}>{cmOpt.desc}</Text>
+                    </View>
+                    {chartMetric === cmOpt.key && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
+                  </TouchableOpacity>
+                ))}
               </>
             ) : (
               <>
@@ -1046,7 +1057,7 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
                       type === 'nutrition'
                         ? (chartMetric === 'calories' ? 'flame' : chartMetric === 'protein' ? 'fitness' : chartMetric === 'fat' ? 'pizza' : 'nutrition')
                         : type === 'body'
-                        ? (chartMetric === 'weight' ? 'scale-outline' : chartMetric === 'body_fat_rate' ? 'pie-chart-outline' : chartMetric === 'muscle_mass' ? 'barbell-outline' : chartMetric === 'lbm' ? 'body-outline' : chartMetric === 'mf_ratio' ? 'git-compare-outline' : 'flame-outline')
+                        ? (chartMetric === 'weight' ? 'scale-outline' : chartMetric === 'body_fat_rate' ? 'pie-chart-outline' : chartMetric === 'muscle_mass' ? 'barbell-outline' : chartMetric === 'lbm' ? 'body-outline' : chartMetric === 'mf_ratio' ? 'git-compare-outline' : (chartMetric === 'waist' || chartMetric === 'neck' || chartMetric === 'hip') ? 'resize-outline' : 'flame-outline')
                         : (chartMetric === 'amount' ? 'water' : 'cafe')
                     }
                     size={14}
@@ -1057,7 +1068,7 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
                     {type === 'nutrition'
                       ? (chartMetric === 'calories' ? (t('ui.history.metric_calories') || 'カロリー') : chartMetric === 'protein' ? (t('ui.history.metric_protein') || 'タンパク質') : chartMetric === 'fat' ? (t('ui.history.metric_fat') || '脂質') : (t('ui.history.metric_carbs') || '炭水化物'))
                       : type === 'body'
-                      ? (chartMetric === 'weight' ? (t('ui.history.metric_weight') || '体重') : chartMetric === 'body_fat_rate' ? (t('ui.history.metric_body_fat') || '体脂肪率') : chartMetric === 'muscle_mass' ? (t('ui.history.metric_muscle_mass') || '骨格筋量') : chartMetric === 'lbm' ? (t('ui.history.metric_lbm') || '除脂肪体重') : chartMetric === 'mf_ratio' ? (t('ui.history.metric_mf_ratio') || 'MF比') : (t('ui.history.metric_macho_score') || 'MSスコア'))
+                      ? (chartMetric === 'weight' ? (t('ui.history.metric_weight') || '体重') : chartMetric === 'body_fat_rate' ? (t('ui.history.metric_body_fat') || '体脂肪率') : chartMetric === 'muscle_mass' ? (t('ui.history.metric_muscle_mass') || '骨格筋量') : chartMetric === 'lbm' ? (t('ui.history.metric_lbm') || '除脂肪体重') : chartMetric === 'mf_ratio' ? (t('ui.history.metric_mf_ratio') || 'MF比') : chartMetric === 'waist' ? (t('ui.history.metric_waist') || 'ウエスト') : chartMetric === 'neck' ? (t('ui.history.metric_neck') || '首回り') : chartMetric === 'hip' ? (t('ui.history.metric_hip') || 'ヒップ') : (t('ui.history.metric_macho_score') || 'MSスコア'))
                       : (chartMetric === 'amount' ? (t('ui.history.metric_water') || '水分量') : (t('ui.history.metric_caffeine') || 'カフェイン'))}
                   </Text>
                   <Ionicons name="chevron-down" size={14} color={colors.textMuted} style={{ marginLeft: 4 }} />
@@ -1429,10 +1440,11 @@ export const LifelogHistoryTab: React.FC<LifelogHistoryTabProps> = ({ type, t })
                           )}
                         </View>
 
-                        {(log.neck || log.waist || log.wrist || log.ankle) && (
+                        {(log.neck || log.waist || log.hip || log.wrist || log.ankle) && (
                           <View style={styles.bodyPartsRow}>
                             {log.neck && <Text style={styles.bodyPartText}>首: {log.neck}cm</Text>}
                             {log.waist && <Text style={styles.bodyPartText}>ウエスト: {log.waist}cm</Text>}
+                            {log.hip && <Text style={styles.bodyPartText}>ヒップ: {log.hip}cm</Text>}
                             {log.wrist && <Text style={styles.bodyPartText}>手首: {log.wrist}cm</Text>}
                             {log.ankle && <Text style={styles.bodyPartText}>足首: {log.ankle}cm</Text>}
                           </View>

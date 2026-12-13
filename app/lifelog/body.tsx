@@ -19,6 +19,7 @@ import { useBodyStore } from '../../src/store/bodyStore';
 import { useLifelogStore } from '../../src/store/lifelogStore';
 import { useGoogleDriveSyncStore } from '../../src/store/googleDriveSyncStore';
 import { BodyCompositionLog } from '../../src/types/bodyComposition';
+import { BodyHistoryMetric } from '../../src/utils/bodyCalculators';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import { useFeatureSwipe } from '../../src/hooks/useFeatureSwipe';
 
@@ -76,6 +77,7 @@ export default function BodyCompositionScreen() {
 
   const [selectedDate, setSelectedDate] = useState(normalizeDateStr(lifelogDate));
   const [showHistoryTab, setShowHistoryTab] = useState(false);
+  const [historyInitialMetric, setHistoryInitialMetric] = useState<BodyHistoryMetric>('weight');
   const [showEditModal, setShowEditModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [showMdImportModal, setShowMdImportModal] = useState(false);
@@ -142,13 +144,62 @@ export default function BodyCompositionScreen() {
         source: 'navy_calc',
       });
 
-      if (height) {
-        saveLastMeasurements({ height, neck, waist, hip: hip ?? null });
-      }
+      saveLastMeasurements({
+        neck,
+        waist,
+        hip: hip ?? null,
+        ...(height ? { height } : {}),
+      });
 
-      Alert.alert('反映完了', `体脂肪率 ${bodyFatRate}% を今日の体組成ログに保存しました。`);
+      const cmParts = [
+        `首回り ${neck}cm`,
+        `ウエスト ${waist}cm`,
+        ...(hip ? [`ヒップ ${hip}cm`] : []),
+      ];
+      Alert.alert(
+        '反映完了',
+        `体脂肪率 ${bodyFatRate}% とサイズ（${cmParts.join(' / ')}）を ${selectedDate} の記録に保存しました。`
+      );
     } catch (e: any) {
       Alert.alert('保存エラー', e.message || '体脂肪率の保存に失敗しました');
+    }
+  };
+
+  // 米海軍式カードからのサイズ(cm)のみ保存ハンドラー（既存の体脂肪率を保持）
+  const handleSaveNavyCmOnly = async (
+    neck: number,
+    waist: number,
+    hip?: number,
+    height?: number
+  ) => {
+    try {
+      await saveBodyLog({
+        date: selectedDate,
+        neck,
+        waist,
+        hip: hip ?? null,
+        height: height ?? currentLog?.height ?? latestLog?.height ?? null,
+        ...(currentLog ? {} : { source: 'manual' }),
+      });
+
+      saveLastMeasurements({
+        neck,
+        waist,
+        hip: hip ?? null,
+        ...(height ? { height } : {}),
+      });
+
+      const cmParts = [
+        `首回り ${neck}cm`,
+        `ウエスト ${waist}cm`,
+        ...(hip ? [`ヒップ ${hip}cm`] : []),
+      ];
+      Alert.alert(
+        '保存完了',
+        `サイズ（${cmParts.join(' / ')}）を ${selectedDate} の記録に保存しました。`
+      );
+    } catch (e: any) {
+      Alert.alert('保存エラー', e.message || 'サイズの保存に失敗しました');
     }
   };
 
@@ -199,7 +250,10 @@ export default function BodyCompositionScreen() {
                 <Ionicons name="document-text-outline" size={22} color={colors.primary} />
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setShowHistoryTab((prev) => !prev)}
+                onPress={() => {
+                  setHistoryInitialMetric('weight');
+                  setShowHistoryTab((prev) => !prev);
+                }}
                 style={{ minWidth: 40, minHeight: 40, padding: 8, marginRight: 2, alignItems: 'center', justifyContent: 'center' }}
                 activeOpacity={0.7}
               >
@@ -257,7 +311,11 @@ export default function BodyCompositionScreen() {
       {/* Content View */}
       {showHistoryTab ? (
         /* 履歴・折れ線推移グラフトップ */
-        <LifelogHistoryTab type="body" t={t} />
+        <LifelogHistoryTab
+          type="body"
+          t={t}
+          initialBodyMetric={historyInitialMetric}
+        />
       ) : (
         /* メイン ダッシュボード タブ */
         <ScrollView
@@ -285,9 +343,16 @@ export default function BodyCompositionScreen() {
 
           {/* 3. 米海軍式 体脂肪率推定カード */}
           <NavyFatCalculatorCard
+            selectedDate={selectedDate}
             currentLog={currentLog}
             latestLog={latestLog}
+            historyLogs={historyLogs}
             onApplyBodyFat={handleApplyNavyFat}
+            onSaveMeasurementsOnly={handleSaveNavyCmOnly}
+            onOpenCmHistory={() => {
+              setHistoryInitialMetric('waist');
+              setShowHistoryTab(true);
+            }}
             onOpenGuide={() => setShowGuideModal(true)}
           />
 

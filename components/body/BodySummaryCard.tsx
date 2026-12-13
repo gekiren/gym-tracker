@@ -214,6 +214,16 @@ export default function BodySummaryCard({
         </View>
       </View>
 
+      {/* Recorded Circumference (cm) Pills */}
+      {(currentLog?.neck || currentLog?.waist || currentLog?.hip) && (
+        <View style={styles.cmRow}>
+          <Ionicons name="resize-outline" size={14} color="#fb923c" />
+          {currentLog.neck ? <Text style={styles.cmChip}>首 {currentLog.neck}cm</Text> : null}
+          {currentLog.waist ? <Text style={styles.cmChip}>ウエスト {currentLog.waist}cm</Text> : null}
+          {currentLog.hip ? <Text style={styles.cmChip}>ヒップ {currentLog.hip}cm</Text> : null}
+        </View>
+      )}
+
       {/* Action Buttons */}
       <View style={styles.actionRow}>
         <TouchableOpacity
@@ -366,6 +376,22 @@ const createStyles = (
     color: '#e879f9',
     marginLeft: 2,
     fontWeight: '600',
+  },
+  cmRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 14,
+  },
+  cmChip: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fb923c',
+    backgroundColor: 'rgba(251, 146, 60, 0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   actionRow: {
     flexDirection: 'row',
