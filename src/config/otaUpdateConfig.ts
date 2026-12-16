@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.95',
+  version: '2.3.96',
   title: {
-    ja: '✨ 広告の廃止 ＆ 画面表示の改善',
-    en: '✨ Ad Removal & UI Improvements',
+    ja: '✨ ワークアウト完了画面のUI改善',
+    en: '✨ Workout Completion UI Improvements',
   },
   notes: {
     ja: [
-      'アプリ内の広告表示を廃止し、より快適にご利用いただけるようになりました。',
-      '食事チャット解析エラー時のデバッグ表示をステージング環境のみに整理しました。',
+      'ワークアウト完了画面の「獲得経験値 ＆ クラス進捗」カードに、総合・筋トレクラスの進捗バー表示を追加しました。',
+      'ワークアウト完了画面下部の不要なメッセージ欄を削除し、画面を見やすく整理しました。',
     ],
     en: [
-      'Removed all in-app advertisements for a cleaner and faster experience.',
-      'Restricted AI debug log copy button on meal chat errors to staging/dev builds.',
+      'Added progress bars for Overall and Workout classes in the Experience & Class card on the workout completion screen.',
+      'Removed the redundant message box on the workout completion screen for a cleaner layout.',
     ],
   },
 };

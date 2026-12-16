@@ -7,6 +7,8 @@ import { translateExercise } from '../../src/i18n';
 import { formatVolume } from '../../src/utils/workoutStats';
 import { useGamificationStore } from '../../src/store/gamificationStore';
 import {
+  getFeatureClassProgress,
+  getOverallClassProgress,
   MEDAL_RARITY_REWARDS,
   TIER_VISUAL_META,
 } from '../../src/constants/gamificationConstants';
@@ -40,6 +42,8 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
   const lastWorkoutGamification = useGamificationStore(
     (state) => state.lastWorkoutGamification
   );
+  const totalXp = useGamificationStore((state) => state.totalXp);
+  const workoutXp = useGamificationStore((state) => state.featureXp.workout ?? 0);
   const workoutGamification =
     lastWorkoutGamification && (!workoutId || lastWorkoutGamification.workoutId === workoutId)
       ? lastWorkoutGamification
@@ -75,8 +79,25 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
 
       {/* XP & Class Progress Card */}
       {workoutGamification && (() => {
-        const overallTier = TIER_VISUAL_META[workoutGamification.overallClassAfter.tier];
-        const workoutTier = TIER_VISUAL_META[workoutGamification.workoutClassAfter.tier];
+        const overallProgress = getOverallClassProgress(totalXp);
+        const workoutProgress = getFeatureClassProgress(workoutXp, 'workout');
+        const overallTier = TIER_VISUAL_META[overallProgress.current.tier];
+        const workoutTier = TIER_VISUAL_META[workoutProgress.current.tier];
+        const classTracks = [
+          {
+            key: 'overall',
+            label: isEn ? 'Overall' : '総合',
+            progress: overallProgress,
+            tier: overallTier,
+          },
+          {
+            key: 'workout',
+            label: isEn ? 'Workout' : '筋トレ',
+            progress: workoutProgress,
+            tier: workoutTier,
+          },
+        ];
+
         return (
           <View
             style={[
@@ -101,33 +122,68 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
               </View>
             </View>
 
-            <View style={styles.classChipsRow}>
-              <View
-                style={[
-                  styles.classChip,
-                  { backgroundColor: overallTier.bgColor, borderColor: overallTier.borderColor },
-                ]}
-              >
-                <Text style={[styles.classChipText, { color: overallTier.color }]}>
-                  {isEn ? 'Overall' : '総合'}:{' '}
-                  {isEn
-                    ? workoutGamification.overallClassAfter.nameEn
-                    : workoutGamification.overallClassAfter.nameJa}
-                </Text>
-              </View>
-              <View
-                style={[
-                  styles.classChip,
-                  { backgroundColor: workoutTier.bgColor, borderColor: workoutTier.borderColor },
-                ]}
-              >
-                <Text style={[styles.classChipText, { color: workoutTier.color }]}>
-                  {isEn ? 'Workout' : '筋トレ'}:{' '}
-                  {isEn
-                    ? workoutGamification.workoutClassAfter.nameEn
-                    : workoutGamification.workoutClassAfter.nameJa}
-                </Text>
-              </View>
+            <View style={styles.classProgressList}>
+              {classTracks.map((track) => {
+                const { progress, tier } = track;
+                const isMax = progress.isMax || !progress.next;
+                const currentName = isEn ? progress.current.nameEn : progress.current.nameJa;
+                const nextName =
+                  !isMax && progress.next
+                    ? isEn
+                      ? progress.next.nameEn
+                      : progress.next.nameJa
+                    : '';
+                const xpText =
+                  isMax || !progress.next
+                    ? `${progress.currentXp.toLocaleString()} XP (MAX)`
+                    : `${progress.currentXp.toLocaleString()} / ${progress.next.minXp.toLocaleString()} XP`;
+                const nextText = isMax
+                  ? t('ui.gamification.max_rank_short') || (isEn ? 'MAX Rank' : '最高ランク')
+                  : isEn
+                    ? `Next: ${nextName} (${progress.remainingXp.toLocaleString()} XP left)`
+                    : `次: ${nextName}（あと ${progress.remainingXp.toLocaleString()} XP）`;
+                const fillWidthPercent = Math.min(
+                  100,
+                  Math.max(0, Math.round(progress.progressRatio * 100))
+                );
+
+                return (
+                  <View key={track.key} style={styles.classProgressItem}>
+                    <View style={styles.classProgressHeader}>
+                      <View
+                        style={[
+                          styles.classChip,
+                          { backgroundColor: tier.bgColor, borderColor: tier.borderColor },
+                        ]}
+                      >
+                        <Text style={[styles.classChipText, { color: tier.color }]} numberOfLines={1}>
+                          {track.label}: {currentName}
+                        </Text>
+                      </View>
+                      <Text style={[styles.classXpText, { color: colors.textMuted }]} numberOfLines={1}>
+                        {xpText}
+                      </Text>
+                    </View>
+
+                    <View style={styles.progressTrack}>
+                      <View
+                        testID={`class-progress-fill-${track.key}`}
+                        style={[
+                          styles.progressFill,
+                          {
+                            width: `${fillWidthPercent}%`,
+                            backgroundColor: tier.color,
+                          },
+                        ]}
+                      />
+                    </View>
+
+                    <Text style={[styles.classNextText, { color: colors.textMuted }]} numberOfLines={1}>
+                      {nextText}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
 
             {workoutGamification.newlyUnlockedMedals.length > 0 && (
@@ -199,18 +255,6 @@ export const AchievementsSection: React.FC<AchievementsSectionProps> = ({
           ))}
         </View>
       )}
-
-      {/* Encouraging message if no PRs */}
-      {!achievements.is1RMUpdated && !achievements.isVolumeUpdated && (
-        <View style={[styles.encouragingCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.encouragingHeader}>
-            <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
-          </View>
-          <Text style={[styles.encouragingText, { color: colors.textMuted }]}>
-            {t('ui.workout_completion.no_achievements')}
-          </Text>
-        </View>
-      )}
     </View>
   );
 };
@@ -276,28 +320,12 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'right',
   },
-  encouragingCard: {
-    borderRadius: 16,
-    padding: 16,
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  encouragingHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  encouragingText: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
   gamificationCard: {
     borderRadius: 16,
-    padding: 14,
+    padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    gap: 10,
+    gap: 12,
   },
   gamificationHeader: {
     flexDirection: 'row',
@@ -325,12 +353,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
   },
-  classChipsRow: {
+  classProgressList: {
+    gap: 12,
+  },
+  classProgressItem: {
+    gap: 6,
+  },
+  classProgressHeader: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
   classChip: {
+    flexShrink: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
@@ -339,6 +375,25 @@ const styles = StyleSheet.create({
   classChipText: {
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  classXpText: {
+    flexShrink: 0,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  classNextText: {
+    fontSize: 11,
+    fontWeight: '500',
   },
   unlockedMedalsWrap: {
     flexDirection: 'row',
