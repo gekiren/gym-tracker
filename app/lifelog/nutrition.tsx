@@ -30,6 +30,7 @@ import { useFeatureSwipe } from '../../src/hooks/useFeatureSwipe';
 import NutritionSummaryCard from '../../components/nutrition/NutritionSummaryCard';
 import QuickFavoritesBar from '../../components/nutrition/QuickFavoritesBar';
 import QuickPresetsBar from '../../components/nutrition/QuickPresetsBar';
+import QuickRecipesBar from '../../components/nutrition/QuickRecipesBar';
 import MealLogList from '../../components/nutrition/MealLogList';
 import ChatRecordModal from '../../components/nutrition/ChatRecordModal';
 import PhotoRecordModal from '../../components/nutrition/PhotoRecordModal';
@@ -39,6 +40,8 @@ import EditMealLogModal from '../../components/nutrition/EditMealLogModal';
 import ManageFavoritesModal from '../../components/nutrition/ManageFavoritesModal';
 import ManagePresetsModal from '../../components/nutrition/ManagePresetsModal';
 import ApplyPresetModal from '../../components/nutrition/ApplyPresetModal';
+import ManageRecipesModal from '../../components/nutrition/ManageRecipesModal';
+import RecipeDetailModal from '../../components/nutrition/RecipeDetailModal';
 import AutophagyCard from '../../components/nutrition/AutophagyCard';
 import NutritionHistoryChart from '../../components/nutrition/NutritionHistoryChart';
 import MdImportModal from '../../components/nutrition/MdImportModal';
@@ -86,10 +89,12 @@ export default function NutritionScreen() {
   const deleteFavoriteById = useNutritionStore((state) => state.deleteFavoriteById);
   const loadPresets = useNutritionStore((state) => state.loadPresets);
   const addNewPreset = useNutritionStore((state) => state.addNewPreset);
+  const addPresetsBatch = useNutritionStore((state) => state.addPresetsBatch);
   const updatePresetItem = useNutritionStore((state) => state.updatePresetItem);
   const deletePresetById = useNutritionStore((state) => state.deletePresetById);
   const updatePresetsOrder = useNutritionStore((state) => state.updatePresetsOrder);
   const applyPreset = useNutritionStore((state) => state.applyPreset);
+  const applyRecipePreset = useNutritionStore((state) => state.applyRecipePreset);
   const loadGoals = useNutritionStore((state) => state.loadGoals);
   const saveGoals = useNutritionStore((state) => state.saveGoals);
   const loadAutophagyConfig = useNutritionStore((state) => state.loadAutophagyConfig);
@@ -115,6 +120,12 @@ export default function NutritionScreen() {
   const [showManageFavsModal, setShowManageFavsModal] = useState(false);
   const [showManagePresetsModal, setShowManagePresetsModal] = useState(false);
   const [selectedPresetToApply, setSelectedPresetToApply] = useState<MealPresetWithItems | null>(null);
+  const [showManageRecipesModal, setShowManageRecipesModal] = useState(false);
+  const [initialEditingRecipe, setInitialEditingRecipe] = useState<MealPresetWithItems | null>(null);
+  const [selectedRecipeState, setSelectedRecipeState] = useState<{
+    recipe: MealPresetWithItems;
+    initialTab: 'adjust' | 'steps';
+  } | null>(null);
   const [initialPresetData, setInitialPresetData] = useState<{
     name: string;
     meal_type?: string;
@@ -258,6 +269,16 @@ export default function NutritionScreen() {
     }
   };
 
+  // 献立セットと自炊レシピの分離
+  const setPresets = useMemo(
+    () => (presets || []).filter((p) => p.preset_kind !== 'recipe'),
+    [presets]
+  );
+  const recipes = useMemo(
+    () => (presets || []).filter((p) => p.preset_kind === 'recipe'),
+    [presets]
+  );
+
   // 食事時間順（朝→昼→夕）にソートした食事ログ一覧
   const sortedMealLogs = useMemo(() => {
     return sortMealLogsByTime(mealLogs || []);
@@ -397,9 +418,21 @@ export default function NutritionScreen() {
           </View>
         </View>
 
+        {/* 自炊メニュー・レシピバー */}
+        <QuickRecipesBar
+          recipes={recipes}
+          onOpenRecipe={(recipe, initialTab) =>
+            setSelectedRecipeState({ recipe, initialTab })
+          }
+          onOpenManage={() => {
+            setInitialEditingRecipe(null);
+            setShowManageRecipesModal(true);
+          }}
+        />
+
         {/* 献立セット一括記録バー */}
         <QuickPresetsBar
-          presets={presets}
+          presets={setPresets}
           selectedDate={selectedDate}
           onSelectPreset={(preset) => setSelectedPresetToApply(preset)}
           onOpenManage={() => {
@@ -521,7 +554,7 @@ export default function NutritionScreen() {
       {/* 献立セット管理モーダル */}
       <ManagePresetsModal
         visible={showManagePresetsModal}
-        presets={presets}
+        presets={setPresets}
         favorites={favorites}
         historyLogs={allHistoryLogs || []}
         initialNewPresetData={initialPresetData}
@@ -543,6 +576,41 @@ export default function NutritionScreen() {
         onClose={() => setSelectedPresetToApply(null)}
         onApply={async (presetId, date, options) => {
           await applyPreset(presetId, date, options);
+        }}
+      />
+
+      {/* 自炊レシピ管理モーダル */}
+      <ManageRecipesModal
+        visible={showManageRecipesModal}
+        recipes={recipes}
+        favorites={favorites}
+        historyLogs={allHistoryLogs || []}
+        initialEditingRecipe={initialEditingRecipe}
+        onClose={() => {
+          setShowManageRecipesModal(false);
+          setInitialEditingRecipe(null);
+        }}
+        onAddRecipe={addNewPreset}
+        onAddRecipesBatch={addPresetsBatch}
+        onUpdateRecipe={updatePresetItem}
+        onDeleteRecipe={deletePresetById}
+        onUpdateOrder={updatePresetsOrder}
+      />
+
+      {/* 自炊レシピ詳細・分量調整記録モーダル */}
+      <RecipeDetailModal
+        visible={selectedRecipeState !== null}
+        recipe={selectedRecipeState?.recipe || null}
+        initialTab={selectedRecipeState?.initialTab || 'adjust'}
+        selectedDate={selectedDate}
+        onClose={() => setSelectedRecipeState(null)}
+        onApply={async (presetId, date, options) => {
+          await applyRecipePreset(presetId, date, options);
+        }}
+        onEditRecipe={(recipe) => {
+          setSelectedRecipeState(null);
+          setInitialEditingRecipe(recipe);
+          setShowManageRecipesModal(true);
         }}
       />
 

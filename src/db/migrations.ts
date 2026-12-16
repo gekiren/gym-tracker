@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-export const DATABASE_VERSION = 17;
+export const DATABASE_VERSION = 18;
 
 export interface Migration {
   version: number;
@@ -336,6 +336,19 @@ export const MIGRATIONS: Migration[] = [
     up: async (db) => {
       await safeAddColumn(db, 'routine_exercises', 'weight_mode', "TEXT DEFAULT 'weight'");
       await safeAddColumn(db, 'routine_sets', 'weight_percent', 'REAL');
+    },
+  },
+  {
+    version: 18,
+    up: async (db) => {
+      // 自炊レシピ・食材分量調整機能用カラムの追加
+      await safeAddColumn(db, 'meal_presets', 'preset_kind', "TEXT DEFAULT 'set'");
+      await safeAddColumn(db, 'meal_presets', 'servings', 'REAL DEFAULT 1');
+      await safeAddColumn(db, 'meal_presets', 'cooking_time_minutes', 'INTEGER');
+      await safeAddColumn(db, 'meal_presets', 'recipe_steps', 'TEXT');
+      await safeAddColumn(db, 'meal_preset_items', 'item_category', "TEXT DEFAULT 'ingredient'");
+      await safeAddColumn(db, 'meal_preset_items', 'base_amount', 'REAL DEFAULT 1');
+      await safeAddColumn(db, 'meal_preset_items', 'unit', "TEXT DEFAULT '人前'");
     },
   },
 ];

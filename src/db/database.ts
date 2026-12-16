@@ -270,7 +270,11 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       scheduled_days TEXT,
       memo TEXT,
       sort_order INTEGER DEFAULT 0,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      preset_kind TEXT DEFAULT 'set',
+      servings REAL DEFAULT 1,
+      cooking_time_minutes INTEGER,
+      recipe_steps TEXT
     );
 
     CREATE TABLE IF NOT EXISTS meal_preset_items (
@@ -285,6 +289,9 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       fiber REAL DEFAULT 0,
       memo TEXT,
       sort_order INTEGER DEFAULT 0,
+      item_category TEXT DEFAULT 'ingredient',
+      base_amount REAL DEFAULT 1,
+      unit TEXT DEFAULT '人前',
       FOREIGN KEY (preset_id) REFERENCES meal_presets (id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_meal_preset_items_preset_id ON meal_preset_items(preset_id);

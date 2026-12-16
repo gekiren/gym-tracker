@@ -24,6 +24,8 @@ import {
   deleteMealPreset,
   updateMealPresetOrders,
   applyMealPresetToDate,
+  applyRecipePresetToDate,
+  ApplyRecipePresetOptions,
   getNutritionGoals,
   saveNutritionGoals,
   getAutophagyConfig,
@@ -79,10 +81,12 @@ interface NutritionState {
   deleteFavoriteById: (id: number) => Promise<void>;
   loadPresets: () => Promise<void>;
   addNewPreset: (preset: Omit<MealPreset, 'id'>, items: Omit<MealPresetItem, 'id' | 'preset_id'>[]) => Promise<void>;
+  addPresetsBatch: (entries: Array<{ preset: Omit<MealPreset, 'id'>; items: Omit<MealPresetItem, 'id' | 'preset_id'>[] }>) => Promise<void>;
   updatePresetItem: (id: number, preset: Partial<Omit<MealPreset, 'id'>>, items?: Omit<MealPresetItem, 'id' | 'preset_id'>[]) => Promise<void>;
   deletePresetById: (id: number) => Promise<void>;
   updatePresetsOrder: (orders: { id: number; sort_order: number }[]) => Promise<void>;
   applyPreset: (presetId: number, date: string, options?: { multiplier?: number; meal_time?: string; meal_type?: string; selectedItemIds?: number[] }) => Promise<void>;
+  applyRecipePreset: (presetId: number, date: string, options: ApplyRecipePresetOptions) => Promise<void>;
   loadGoals: () => Promise<void>;
   saveGoals: (goals: NutritionGoals) => Promise<void>;
   loadAutophagyConfig: () => Promise<void>;
@@ -357,6 +361,27 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
     }
   },
 
+  addPresetsBatch: async (
+    entries: Array<{ preset: Omit<MealPreset, 'id'>; items: Omit<MealPresetItem, 'id' | 'preset_id'>[] }>
+  ) => {
+    try {
+      const current = get().presets;
+      let nextSortOrder = current.length > 0
+        ? Math.max(...current.map(p => p.sort_order ?? 0)) + 1
+        : 0;
+      for (const entry of entries) {
+        await addMealPreset(
+          { ...entry.preset, sort_order: nextSortOrder++ },
+          entry.items
+        );
+      }
+      const updated = await getMealPresets();
+      set({ presets: updated || [] });
+    } catch (e) {
+      console.warn('useNutritionStore: addPresetsBatch failed', e);
+    }
+  },
+
   updatePresetItem: async (
     id: number,
     preset: Partial<Omit<MealPreset, 'id'>>,
@@ -418,6 +443,28 @@ export const useNutritionStore = create<NutritionState>((set, get) => ({
       }
     } catch (e) {
       console.warn('useNutritionStore: applyPreset failed', e);
+    }
+  },
+
+  applyRecipePreset: async (
+    presetId: number,
+    date: string,
+    options: ApplyRecipePresetOptions
+  ) => {
+    try {
+      const groupId = await applyRecipePresetToDate(presetId, date, options);
+      const logs = await getMealLogsByDate(date);
+      set({ mealLogs: logs });
+      recordFeatureAction('nutrition', date);
+      const appliedMeals = logs.filter((l) => l.preset_log_group_id === groupId);
+      if (appliedMeals.length > 0) {
+        writeMealLogsBatchToHealthConnect(appliedMeals).catch((err) =>
+          console.warn('[HealthConnect] Auto recipe meal write failed:', err)
+        );
+      }
+    } catch (e) {
+      console.warn('useNutritionStore: applyRecipePreset failed', e);
+      throw e;
     }
   },
 

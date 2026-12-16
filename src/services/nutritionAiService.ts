@@ -29,6 +29,29 @@ export interface AutophagyAIProposal {
   advice: string;
 }
 
+// 自炊レシピAI下書き生成の返却型
+export interface RecipeAIItem {
+  name: string;
+  item_category: 'ingredient' | 'seasoning';
+  base_amount: number;
+  unit: string;
+  calories: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  sodium: number;
+  fiber: number;
+}
+
+export interface RecipeAIResult {
+  name: string;
+  servings: number;
+  cooking_time_minutes: number;
+  memo: string;
+  items: RecipeAIItem[];
+  steps: string[];
+}
+
 /**
  * テキスト入力による食事栄養解析
  * @param textInput 例: "ラーメン大盛りと餃子3個"
@@ -384,5 +407,157 @@ ${mealSummaryList.join('\n')}
       reason: replyText,
       advice: '絶食期間中は無理をせず水分補給を徹底してください。',
     };
+  }
+};
+
+/**
+ * 料理名や手書き材料・メモから、食材・調味料別の栄養値および作り方手順をAIで下書き生成する
+ */
+export const analyzeRecipeText = async (
+  recipeInput: string,
+  preferredModel?: string
+): Promise<RecipeAIResult> => {
+  if (!recipeInput || !recipeInput.trim()) {
+    throw new Error('料理名や材料のメモを入力してください。');
+  }
+
+  const promptMessage = `あなたは栄養学と家庭料理に詳しい管理栄養士兼シェフです。
+以下のユーザー入力から、自炊レシピの「材料・調味料ごとの基準分量と栄養成分」および「分かりやすい作り方手順」を作成してください。
+
+【ユーザー入力】
+${recipeInput.trim()}
+
+【出力ルール】
+1. 必ず以下のJSON形式のみを出力し、前後に説明文や挨拶を入れないでください。
+2. 食材は "ingredient"、調味料や油は "seasoning" に分類してください。
+3. 各材料・調味料は、自炊時に調整しやすい単位（"g", "ml", "大さじ", "小さじ", "個", "枚", "本", "丁", "パック" など）と基準量（base_amount）を設定し、その基準量あたりの栄養成分を算出してください。
+
+{
+  "name": "料理名",
+  "servings": 1,
+  "cooking_time_minutes": 15,
+  "memo": "栄養面や調理のワンポイントメモ",
+  "items": [
+    {
+      "name": "鶏むね肉（皮なし）",
+      "item_category": "ingredient",
+      "base_amount": 200,
+      "unit": "g",
+      "calories": 210,
+      "protein": 46.6,
+      "fat": 3.8,
+      "carbs": 0,
+      "sodium": 0.2,
+      "fiber": 0
+    }
+  ],
+  "steps": [
+    "手順1の説明",
+    "手順2の説明"
+  ]
+}`;
+
+  const settings = useSettingsStore.getState().settings;
+  const activeModel = preferredModel || settings.preferredAiModel || 'gemini-3.7-flash';
+  const isGemmaSelected = activeModel.toLowerCase().includes('gemma');
+  const timeoutMs = isGemmaSelected ? 65000 : 45000;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  let replyText = '';
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const proxySecret = process.env.EXPO_PUBLIC_AI_PROXY_SECRET;
+    if (proxySecret) {
+      headers['Authorization'] = `Bearer ${proxySecret}`;
+    }
+
+    const response = await fetch(AUTOPHAGY_CHAT_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        message: promptMessage,
+        workout_history: '',
+        user_weight: settings.bodyWeight ? `${settings.bodyWeight} ${settings.weightUnit || 'kg'}` : '未設定',
+        weight_unit: settings.weightUnit || 'kg',
+        language: i18next.language || 'ja',
+        preferred_model: activeModel,
+        ai_mode: 'quick',
+      }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status === 429) {
+      throw new Error('サーバーの利用枠制限に達しています。時間をおいて再度お試しください。');
+    }
+    if (!response.ok) {
+      throw new Error(`AIレシピ生成に失敗しました (HTTP ${response.status})`);
+    }
+
+    const data = await response.json();
+    if (!data || !data.reply) {
+      throw new Error('AIから有効な応答が得られませんでした。');
+    }
+    replyText = data.reply;
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err?.name === 'AbortError') {
+      throw new Error('接続タイムアウトが発生しました。通信環境の良い場所で再度お試しください。');
+    }
+    throw err;
+  }
+
+  try {
+    let rawText = replyText.trim();
+    if (rawText.includes('```json')) {
+      rawText = rawText.split('```json')[1].split('```')[0].trim();
+    } else if (rawText.includes('```')) {
+      rawText = rawText.split('```')[1].split('```')[0].trim();
+    } else {
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        rawText = jsonMatch[0];
+      }
+    }
+
+    const parsed = JSON.parse(rawText);
+    const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+    const normalizedItems: RecipeAIItem[] = rawItems
+      .filter((it: any) => it && typeof it.name === 'string' && it.name.trim().length > 0)
+      .map((it: any) => {
+        const baseAmt = Number(it.base_amount);
+        return {
+          name: it.name.trim(),
+          item_category: it.item_category === 'seasoning' ? 'seasoning' : 'ingredient',
+          base_amount: Number.isFinite(baseAmt) && baseAmt > 0 ? baseAmt : 1,
+          unit: typeof it.unit === 'string' && it.unit.trim() ? it.unit.trim() : 'g',
+          calories: Math.max(0, Number(it.calories) || 0),
+          protein: Math.max(0, Number(it.protein) || 0),
+          fat: Math.max(0, Number(it.fat) || 0),
+          carbs: Math.max(0, Number(it.carbs) || 0),
+          sodium: Math.max(0, Number(it.sodium) || 0),
+          fiber: Math.max(0, Number(it.fiber) || 0),
+        };
+      });
+
+    const rawSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
+    const normalizedSteps = rawSteps
+      .map((s: any) => (typeof s === 'string' ? s.trim() : String(s ?? '').trim()))
+      .filter((s: string) => s.length > 0);
+
+    return {
+      name: typeof parsed?.name === 'string' && parsed.name.trim() ? parsed.name.trim() : recipeInput.trim(),
+      servings: Number(parsed?.servings) > 0 ? Number(parsed.servings) : 1,
+      cooking_time_minutes: Number(parsed?.cooking_time_minutes) > 0 ? Math.round(Number(parsed.cooking_time_minutes)) : 15,
+      memo: typeof parsed?.memo === 'string' ? parsed.memo.trim() : '',
+      items: normalizedItems,
+      steps: normalizedSteps,
+    };
+  } catch (e) {
+    console.warn('analyzeRecipeText: JSON parse failed', e);
+    throw new Error('AIのレシピ出力形式を解析できませんでした。別の表現で試すか、手動で入力してください。');
   }
 };

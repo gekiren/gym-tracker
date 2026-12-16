@@ -51,6 +51,16 @@ export default function MealLogList({
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  const groupCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const log of mealLogs) {
+      if (log.preset_log_group_id) {
+        map.set(log.preset_log_group_id, (map.get(log.preset_log_group_id) || 0) + 1);
+      }
+    }
+    return map;
+  }, [mealLogs]);
+
   const filteredLogs = useMemo(() => {
     return mealLogs.filter((log) => {
       // 1. タイプ/写真フィルター
@@ -148,6 +158,13 @@ export default function MealLogList({
           const displayTime =
             log.meal_time ||
             (log.created_at ? new Date(log.created_at).toTimeString().slice(0, 5) : '');
+          const isRecipeLog = Boolean(log.preset_log_group_id?.startsWith('recipe_'));
+          const groupCount = log.preset_log_group_id
+            ? groupCountMap.get(log.preset_log_group_id) || 1
+            : 0;
+          const showGroupDelete =
+            Boolean(log.preset_log_group_id && onDeletePresetGroup) &&
+            (!isRecipeLog || groupCount > 1);
 
           return (
             <View key={`${log.id}-${idx}`} style={styles.logCard}>
@@ -156,9 +173,12 @@ export default function MealLogList({
                   <Text style={styles.typeBadgeText}>{typeLabel}</Text>
                 </View>
                 {Boolean(log.preset_name || log.preset_log_group_id) && (
-                  <View style={styles.presetBadge}>
-                    <Text style={styles.presetBadgeText} numberOfLines={1}>
-                      🍱 {log.preset_name || 'セット'}
+                  <View style={[styles.presetBadge, isRecipeLog && styles.recipeBadge]}>
+                    <Text
+                      style={[styles.presetBadgeText, isRecipeLog && styles.recipeBadgeText]}
+                      numberOfLines={1}
+                    >
+                      {isRecipeLog ? '🍳' : '🍱'} {log.preset_name || (isRecipeLog ? '自炊' : 'セット')}
                     </Text>
                   </View>
                 )}
@@ -217,14 +237,16 @@ export default function MealLogList({
                   <Text style={styles.deleteBtnText}>🗑️ 削除</Text>
                 </TouchableOpacity>
 
-                {Boolean(log.preset_log_group_id && onDeletePresetGroup) && (
+                {showGroupDelete && (
                   <TouchableOpacity
                     style={[styles.actionBtn, styles.groupDeleteBtn]}
                     onPress={() =>
                       onDeletePresetGroup!(log.preset_log_group_id!, log.preset_name || undefined)
                     }
                   >
-                    <Text style={styles.groupDeleteBtnText}>🍱 セット一括削除</Text>
+                    <Text style={styles.groupDeleteBtnText}>
+                      {isRecipeLog ? '🍳 レシピ一括削除' : '🍱 セット一括削除'}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -272,6 +294,12 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) => Style
     fontSize: 11,
     fontWeight: 'bold',
     maxWidth: 90,
+  },
+  recipeBadge: {
+    backgroundColor: '#78350f',
+  },
+  recipeBadgeText: {
+    color: '#fde68a',
   },
   groupDeleteBtn: {
     backgroundColor: '#83184322',

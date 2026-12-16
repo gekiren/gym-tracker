@@ -9,6 +9,13 @@ import {
   NutritionGoals,
   AutophagyConfig,
 } from '../types';
+import {
+  AdjustedRecipeItem,
+  buildRecipeMealMemo,
+  calculateItemNutrition,
+  calculateRecipeTotals,
+  formatAmount,
+} from '../../utils/recipeUtils';
 
 // DBが未初期化の場合でも安全にinitDB()を実行してインスタンスを取得するヘルパー
 const getSafeDB = async () => {
@@ -382,7 +389,14 @@ export const getMealPresets = async (): Promise<MealPresetWithItems[]> => {
 
     return presets.map((p) => ({
       ...p,
-      items: itemsByPresetId.get(p.id) || [],
+      preset_kind: p.preset_kind || 'set',
+      servings: p.servings ?? 1,
+      items: (itemsByPresetId.get(p.id) || []).map((item) => ({
+        ...item,
+        item_category: item.item_category || 'ingredient',
+        base_amount: item.base_amount ?? 1,
+        unit: item.unit || '人前',
+      })),
     }));
   });
 };
@@ -394,8 +408,8 @@ export const addMealPreset = async (
   await getSafeDB();
   const presetId = await withDBQueue(async (conn) => {
     const res = await conn.runAsync(
-      `INSERT INTO meal_presets (name, meal_type, meal_time, scheduled_days, memo, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO meal_presets (name, meal_type, meal_time, scheduled_days, memo, sort_order, created_at, preset_kind, servings, cooking_time_minutes, recipe_steps)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         preset.name,
         preset.meal_type ?? null,
@@ -404,6 +418,10 @@ export const addMealPreset = async (
         preset.memo ?? null,
         preset.sort_order ?? 0,
         preset.created_at || Date.now(),
+        preset.preset_kind ?? 'set',
+        preset.servings ?? 1,
+        preset.cooking_time_minutes ?? null,
+        preset.recipe_steps ?? null,
       ]
     );
     const newId = res.lastInsertRowId;
@@ -411,8 +429,8 @@ export const addMealPreset = async (
       const item = items[i];
       await conn.runAsync(
         `INSERT INTO meal_preset_items
-         (preset_id, name, calories, protein, fat, carbs, sodium, fiber, memo, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (preset_id, name, calories, protein, fat, carbs, sodium, fiber, memo, sort_order, item_category, base_amount, unit)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           newId,
           item.name,
@@ -424,6 +442,9 @@ export const addMealPreset = async (
           item.fiber || 0,
           item.memo ?? null,
           item.sort_order ?? i,
+          item.item_category ?? 'ingredient',
+          item.base_amount ?? 1,
+          item.unit ?? '人前',
         ]
       );
     }
@@ -449,6 +470,10 @@ export const updateMealPreset = async (
     if (preset.scheduled_days !== undefined) { fields.push('scheduled_days = ?'); values.push(preset.scheduled_days ?? null); }
     if (preset.memo !== undefined) { fields.push('memo = ?'); values.push(preset.memo ?? null); }
     if (preset.sort_order !== undefined) { fields.push('sort_order = ?'); values.push(preset.sort_order); }
+    if (preset.preset_kind !== undefined) { fields.push('preset_kind = ?'); values.push(preset.preset_kind); }
+    if (preset.servings !== undefined) { fields.push('servings = ?'); values.push(preset.servings ?? 1); }
+    if (preset.cooking_time_minutes !== undefined) { fields.push('cooking_time_minutes = ?'); values.push(preset.cooking_time_minutes ?? null); }
+    if (preset.recipe_steps !== undefined) { fields.push('recipe_steps = ?'); values.push(preset.recipe_steps ?? null); }
 
     if (fields.length > 0) {
       values.push(id);
@@ -464,8 +489,8 @@ export const updateMealPreset = async (
         const item = items[i];
         await conn.runAsync(
           `INSERT INTO meal_preset_items
-           (preset_id, name, calories, protein, fat, carbs, sodium, fiber, memo, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (preset_id, name, calories, protein, fat, carbs, sodium, fiber, memo, sort_order, item_category, base_amount, unit)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             item.name,
@@ -477,6 +502,9 @@ export const updateMealPreset = async (
             item.fiber || 0,
             item.memo ?? null,
             item.sort_order ?? i,
+            item.item_category ?? 'ingredient',
+            item.base_amount ?? 1,
+            item.unit ?? '人前',
           ]
         );
       }
@@ -592,6 +620,156 @@ export const applyMealPresetToDate = async (
 
   triggerDebouncedDataBackup('meal_save', 20000);
   triggerDebouncedDriveUpload('meal_preset_apply', 10000);
+  return groupId;
+};
+
+export interface ApplyRecipeItemInput {
+  itemId: number;
+  actualAmount: number;
+  included: boolean;
+}
+
+export interface ApplyRecipePresetOptions {
+  meal_type?: string;
+  meal_time?: string;
+  portionRatio?: number;
+  recordMode?: 'single_dish' | 'separate_items';
+  adjustedItems: ApplyRecipeItemInput[];
+}
+
+export const applyRecipePresetToDate = async (
+  presetId: number,
+  date: string,
+  options: ApplyRecipePresetOptions
+): Promise<string> => {
+  await getSafeDB();
+  const nowMs = Date.now();
+  const groupId = `recipe_${presetId}_${nowMs}`;
+  const portionRatio =
+    options.portionRatio && Number.isFinite(options.portionRatio) && options.portionRatio > 0
+      ? options.portionRatio
+      : 1.0;
+  const recordMode = options.recordMode || 'single_dish';
+
+  // トランザクション・キュー外でプリフェッチ（SQLiteデッドロック防止）
+  const preset = await withDBQueue(async (conn) => {
+    return await conn.getFirstAsync<MealPreset>(
+      'SELECT * FROM meal_presets WHERE id = ?',
+      [presetId]
+    );
+  });
+
+  if (!preset) {
+    throw new Error(`MealPreset recipe with id ${presetId} not found`);
+  }
+
+  const allItems = await withDBQueue(async (conn) => {
+    return await conn.getAllAsync<MealPresetItem>(
+      'SELECT * FROM meal_preset_items WHERE preset_id = ? ORDER BY sort_order ASC, id ASC',
+      [presetId]
+    );
+  });
+
+  if (!allItems || allItems.length === 0) {
+    return groupId;
+  }
+
+  const adjustmentMap = new Map<number, ApplyRecipeItemInput>(
+    options.adjustedItems.map((adj) => [adj.itemId, adj])
+  );
+
+  const resolvedEntries: AdjustedRecipeItem[] = allItems.map((item) => {
+    const adj = adjustmentMap.get(item.id);
+    return {
+      item,
+      actualAmount: adj ? adj.actualAmount : item.base_amount ?? 1,
+      included: adj ? adj.included : true,
+    };
+  });
+
+  const activeEntries = resolvedEntries.filter(
+    (entry) => entry.included && entry.actualAmount > 0
+  );
+  if (activeEntries.length === 0) {
+    return groupId;
+  }
+
+  const finalMealType = options.meal_type || preset.meal_type || 'dinner';
+  const finalMealTime = options.meal_time || preset.meal_time || '19:00';
+
+  if (recordMode === 'single_dish') {
+    const totals = calculateRecipeTotals(activeEntries, portionRatio);
+    const memoText = buildRecipeMealMemo(
+      activeEntries.map((entry) => ({
+        name: entry.item.name,
+        actualAmount: entry.actualAmount,
+        unit: entry.item.unit,
+        included: entry.included,
+      })),
+      portionRatio,
+      preset.memo
+    );
+
+    await withDBQueue(async (conn) => {
+      await conn.runAsync(
+        `INSERT INTO meal_logs
+          (date, meal_type, meal_time, name, calories, protein, fat, carbs, sodium, fiber, memo, created_at, preset_log_group_id, preset_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          date,
+          finalMealType,
+          finalMealTime,
+          preset.name,
+          totals.calories,
+          totals.protein,
+          totals.fat,
+          totals.carbs,
+          totals.sodium,
+          totals.fiber,
+          memoText || null,
+          nowMs,
+          groupId,
+          preset.name,
+        ]
+      );
+    });
+  } else {
+    await withDBQueue(async (conn) => {
+      for (const entry of activeEntries) {
+        const scaledAmount = entry.actualAmount * portionRatio;
+        const n = calculateItemNutrition(entry.item, scaledAmount);
+        const amountMemo = `${formatAmount(scaledAmount)}${entry.item.unit || ''}`;
+        const combinedMemo = entry.item.memo
+          ? `${amountMemo} (${entry.item.memo})`
+          : amountMemo;
+
+        await conn.runAsync(
+          `INSERT INTO meal_logs
+            (date, meal_type, meal_time, name, calories, protein, fat, carbs, sodium, fiber, memo, created_at, preset_log_group_id, preset_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            date,
+            finalMealType,
+            finalMealTime,
+            entry.item.name,
+            n.calories,
+            n.protein,
+            n.fat,
+            n.carbs,
+            n.sodium,
+            n.fiber,
+            combinedMemo,
+            nowMs,
+            groupId,
+            preset.name,
+          ]
+        );
+      }
+    });
+  }
+
+  triggerDebouncedDataBackup('meal_save', 20000);
+  triggerDebouncedDriveUpload('meal_recipe_apply', 10000);
   return groupId;
 };
 

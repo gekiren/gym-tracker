@@ -229,6 +229,9 @@ export interface MealFavorite {
   sort_order?: number;
 }
 
+export type MealPresetKind = 'set' | 'recipe';
+export type MealPresetItemCategory = 'ingredient' | 'seasoning' | 'other';
+
 export interface MealPreset {
   id: number;
   name: string;
@@ -238,6 +241,10 @@ export interface MealPreset {
   memo?: string;
   sort_order?: number;
   created_at: number;
+  preset_kind?: MealPresetKind;
+  servings?: number;
+  cooking_time_minutes?: number | null;
+  recipe_steps?: string | null;
 }
 
 export interface MealPresetItem {
@@ -252,6 +259,9 @@ export interface MealPresetItem {
   fiber: number;
   memo?: string;
   sort_order?: number;
+  item_category?: MealPresetItemCategory;
+  base_amount?: number;
+  unit?: string;
 }
 
 export interface MealPresetWithItems extends MealPreset {
