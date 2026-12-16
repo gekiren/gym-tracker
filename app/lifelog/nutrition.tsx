@@ -51,6 +51,9 @@ import PhotoGalleryModal from '../../components/nutrition/PhotoGalleryModal';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { LifelogHistoryTab } from '../../components/history/LifelogHistoryTab';
 import { FeatureClassBar } from '../../components/FeatureClassBar';
+import ExternalAiSyncModal from '../../components/ai/ExternalAiSyncModal';
+import { checkDriveForProposals } from '../../src/services/googleDriveSyncService';
+import { useGoogleDriveSyncStore } from '../../src/store/googleDriveSyncStore';
 import { MealPresetWithItems, MealPresetItem } from '../../src/db/types';
 
 export default function NutritionScreen() {
@@ -121,7 +124,9 @@ export default function NutritionScreen() {
   const [showManagePresetsModal, setShowManagePresetsModal] = useState(false);
   const [selectedPresetToApply, setSelectedPresetToApply] = useState<MealPresetWithItems | null>(null);
   const [showManageRecipesModal, setShowManageRecipesModal] = useState(false);
+  const [showRecipeExternalAiModal, setShowRecipeExternalAiModal] = useState(false);
   const [initialEditingRecipe, setInitialEditingRecipe] = useState<MealPresetWithItems | null>(null);
+  const appliedRevision = useGoogleDriveSyncStore((state) => state.appliedRevision);
   const [selectedRecipeState, setSelectedRecipeState] = useState<{
     recipe: MealPresetWithItems;
     initialTab: 'adjust' | 'steps';
@@ -170,11 +175,18 @@ export default function NutritionScreen() {
   useEffect(() => {
     if (!isFocused) return;
     reloadData();
+    checkDriveForProposals({ interactive: false, reason: 'nutrition_focus' })
+      .then((res) => {
+        if (res.status === 'applied') {
+          reloadData();
+        }
+      })
+      .catch(() => {});
     const unsubscribe = navigation.addListener('focus', () => {
       reloadData();
     });
     return unsubscribe;
-  }, [navigation, selectedDate, isFocused]);
+  }, [navigation, selectedDate, isFocused, appliedRevision]);
 
   // カメラ撮影中のActivity破棄からの復帰時にモーダルと日付を自動復元
   useEffect(() => {
@@ -595,6 +607,24 @@ export default function NutritionScreen() {
         onUpdateRecipe={updatePresetItem}
         onDeleteRecipe={deletePresetById}
         onUpdateOrder={updatePresetsOrder}
+        onOpenExternalAiSync={() => {
+          setShowManageRecipesModal(false);
+          setShowRecipeExternalAiModal(true);
+        }}
+      />
+
+      {/* 自炊レシピ 外部AI共有・提案読込モーダル */}
+      <ExternalAiSyncModal
+        visible={showRecipeExternalAiModal}
+        mode="recipes"
+        aiUrl={safeGoals.ai_url}
+        onClose={() => {
+          setShowRecipeExternalAiModal(false);
+          setShowManageRecipesModal(true);
+        }}
+        onApplied={async () => {
+          await loadPresets();
+        }}
       />
 
       {/* 自炊レシピ詳細・分量調整記録モーダル */}

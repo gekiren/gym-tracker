@@ -11,7 +11,10 @@ import {
 } from '../src/services/googleDrive/driveApiClient';
 import {
   buildAgentGuideMarkdown,
+  buildDriveExportBundle,
+  buildHomeCookingRecipesShareText,
   buildInitialProposalTemplate,
+  buildWorkoutRoutinesShareText,
 } from '../src/services/googleDrive/drivePayloadBuilder';
 import {
   applyAiAgentProposalToApp,
@@ -54,6 +57,9 @@ jest.mock('expo-file-system/legacy', () => ({
 
 const mockSavedSettings: Record<string, string> = {};
 const mockBodyLogs: Record<string, any> = {};
+let mockRoutinesList: any[] = [];
+let mockMealPresetsList: any[] = [];
+let mockNextPresetId = 100;
 
 jest.mock('../src/db/database', () => ({
   getSettings: jest.fn(async () => ({ ...mockSavedSettings })),
@@ -64,11 +70,70 @@ jest.mock('../src/db/database', () => ({
     { id: 1, name: 'ベンチプレス', muscle_group: '胸', equipment: 'バーベル', weight_step: 2.5 },
   ]),
   addCustomExercise: jest.fn(async () => 99),
-  getRoutines: jest.fn(async () => [
-    { id: 10, title: '既存の胸トレ', description: '旧メニュー', exercises: [] },
-  ]),
-  addRoutine: jest.fn(async () => undefined),
-  updateRoutine: jest.fn(async () => undefined),
+  getRoutines: jest.fn(async () => mockRoutinesList),
+  addRoutine: jest.fn(async (title: string, description: string, exercises: any[]) => {
+    mockRoutinesList.push({
+      id: mockRoutinesList.length + 20,
+      title,
+      description,
+      sort_order: mockRoutinesList.length,
+      exercises,
+    });
+  }),
+  updateRoutine: jest.fn(async (id: number, title: string, description: string, exercises: any[]) => {
+    const idx = mockRoutinesList.findIndex((r) => r.id === id);
+    if (idx !== -1) {
+      mockRoutinesList[idx] = { ...mockRoutinesList[idx], title, description, exercises };
+    }
+  }),
+  deleteRoutine: jest.fn(async (id: number) => {
+    mockRoutinesList = mockRoutinesList.filter((r) => r.id !== id);
+  }),
+  getMealPresets: jest.fn(async () => mockMealPresetsList),
+  addMealPreset: jest.fn(async (preset: any, items: any[]) => {
+    const id = mockNextPresetId++;
+    mockMealPresetsList.push({
+      ...preset,
+      id,
+      items: items.map((it, idx) => ({ ...it, id: id * 100 + idx, preset_id: id })),
+    });
+    return id;
+  }),
+  updateMealPreset: jest.fn(async (id: number, patch: any, items?: any[]) => {
+    const idx = mockMealPresetsList.findIndex((p) => p.id === id);
+    if (idx !== -1) {
+      const prev = mockMealPresetsList[idx];
+      mockMealPresetsList[idx] = {
+        ...prev,
+        ...patch,
+        items: items
+          ? items.map((it, i) => ({ ...it, id: id * 100 + i, preset_id: id }))
+          : prev.items,
+      };
+    }
+  }),
+  deleteMealPreset: jest.fn(async (id: number) => {
+    mockMealPresetsList = mockMealPresetsList.filter((p) => p.id !== id);
+  }),
+  getWorkoutsWithStats: jest.fn(async () => []),
+  loadFullWorkoutData: jest.fn(async () => null),
+  getAllBodyLogs: jest.fn(async () => []),
+  getAllMealLogs: jest.fn(async () => []),
+  getNutritionGoals: jest.fn(async () => ({
+    calories: 2200,
+    protein: 150,
+    fat: 60,
+    carbs: 260,
+    sodium: 7.5,
+    fiber: 20,
+    goal_type: 'cut',
+  })),
+  getAllWaterLogs: jest.fn(async () => []),
+  getWaterGoal: jest.fn(async () => 2000),
+  getCaffeineLimit: jest.fn(async () => 400),
+  getAllTimeLogs: jest.fn(async () => []),
+  getHabitItems: jest.fn(async () => []),
+  getAllHabitLogs: jest.fn(async () => []),
   getBodyLogByDate: jest.fn(async (date: string) => mockBodyLogs[date] || null),
   upsertBodyLog: jest.fn(async (log: any) => {
     const existing = mockBodyLogs[log.date];
@@ -112,6 +177,15 @@ jest.mock('../src/db/database', () => ({
     mockBodyLogs[log.date] = created;
     return created.id;
   }),
+}));
+
+const mockLoadNutritionPresets = jest.fn().mockResolvedValue(undefined);
+jest.mock('../src/store/nutritionStore', () => ({
+  useNutritionStore: {
+    getState: () => ({
+      loadPresets: mockLoadNutritionPresets,
+    }),
+  },
 }));
 
 const mockLoadBodyData = jest.fn().mockResolvedValue(undefined);
@@ -175,6 +249,11 @@ describe('Google Drive AI双方向同期ロジック', () => {
     for (const d of Object.keys(mockBodyLogs)) {
       delete mockBodyLogs[d];
     }
+    mockRoutinesList = [
+      { id: 10, title: '既存の胸トレ', description: '旧メニュー', exercises: [] },
+    ];
+    mockMealPresetsList = [];
+    mockNextPresetId = 100;
     jest.clearAllMocks();
   });
 
@@ -1004,5 +1083,255 @@ describe('Google Drive AI双方向同期ロジック', () => {
     expect(res.bodyCompositionTouched).toBe(true);
     expect(mockBodyLogs['2026-11-24'].weight).toBe(69.2);
     expect(mockWriteBodyLogsBatchToHealthConnect).toHaveBeenCalledTimes(1);
+  });
+
+  test('homeCookingRecipes の提案JSONパース（エイリアス含む）・要約・新着判定・ガイド生成が正しく動作する', () => {
+    const raw = `\`\`\`json
+    {
+      "proposalId": "prop_recipe_001",
+      "updatedAt": "2026-12-16T20:00:00+09:00",
+      "status": "pending",
+      "recipes": [
+        {
+          "action": "upsert",
+          "name": "鶏むね塩麹ボウル",
+          "meal_type": "dinner",
+          "servings": 1,
+          "cooking_time_minutes": 12,
+          "steps": ["鶏むね肉を切る", "焼いて盛り付ける"],
+          "items": [
+            {
+              "name": "鶏むね肉（皮なし）",
+              "item_category": "ingredient",
+              "base_amount": 200,
+              "unit": "g",
+              "calories": 216,
+              "protein": 46.6,
+              "fat": 3.0,
+              "carbs": 0
+            }
+          ]
+        }
+      ]
+    }
+    \`\`\``;
+
+    const parsed = parseProposalsJson(raw);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.homeCookingRecipes).toHaveLength(1);
+    expect(parsed?.homeCookingRecipes?.[0].name).toBe('鶏むね塩麹ボウル');
+
+    const { counts, previewSummary } = summarizeProposal(parsed!);
+    expect(counts.homeCookingRecipesCount).toBe(1);
+    expect(previewSummary).toContain('自炊レシピ 1件');
+    expect(isNewPendingProposal(parsed!, DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS)).toBe(true);
+
+    const template = buildInitialProposalTemplate();
+    expect(Array.isArray(template.homeCookingRecipes)).toBe(true);
+    expect(buildAgentGuideMarkdown()).toContain('"homeCookingRecipes"');
+  });
+
+  test('applyAiAgentProposalToApp は自炊レシピの作成・更新・削除を行い献立セットには干渉しない', async () => {
+    mockMealPresetsList = [
+      {
+        id: 1,
+        name: '高タンパク丼',
+        preset_kind: 'set',
+        servings: 1,
+        created_at: 1700000000000,
+        items: [{ id: 11, preset_id: 1, name: '鶏胸肉', calories: 200, protein: 40, fat: 3, carbs: 0, sodium: 0.2, fiber: 0 }],
+      },
+      {
+        id: 2,
+        name: '高タンパク丼',
+        preset_kind: 'recipe',
+        servings: 1,
+        cooking_time_minutes: 10,
+        recipe_steps: JSON.stringify(['旧手順']),
+        created_at: 1700000000000,
+        items: [],
+      },
+      {
+        id: 3,
+        name: '削除予定レシピ',
+        preset_kind: 'recipe',
+        servings: 1,
+        created_at: 1700000000000,
+        items: [],
+      },
+    ];
+
+    const payload: AiAgentProposalsPayload = {
+      proposalId: 'prop_recipe_apply_001',
+      updatedAt: '2026-12-16T21:00:00+09:00',
+      status: 'pending',
+      homeCookingRecipes: [
+        // 同名の 'set' ではなく 'recipe' (id:2) だけが更新されること
+        {
+          action: 'upsert',
+          name: '高タンパク丼',
+          meal_type: 'lunch',
+          servings: 2,
+          cooking_time_minutes: 15,
+          memo: '減量向け',
+          steps: ['鶏肉を焼く', '玄米にのせる'],
+          items: [
+            { name: '鶏むね肉', item_category: 'ingredient', base_amount: 200, unit: 'g', calories: 216, protein: 46.6, fat: 3, carbs: 0 },
+            { name: '醤油', item_category: 'seasoning', base_amount: 1, unit: '大さじ', calories: 13, protein: 1.4, fat: 0, carbs: 1.8, sodium: 2.6 },
+          ],
+        },
+        // 新規作成
+        {
+          action: 'create',
+          name: 'オートミール雑炊',
+          meal_type: 'breakfast',
+          servings: 1,
+          steps: ['電子レンジで2分加熱する'],
+          items: [
+            { name: 'オートミール', item_category: 'ingredient', base_amount: 40, unit: 'g', calories: 140, protein: 5.5, fat: 2.3, carbs: 27.6, fiber: 3.8 },
+          ],
+        },
+        // 削除
+        {
+          action: 'delete',
+          name: '削除予定レシピ',
+        },
+      ],
+    };
+
+    const res = await applyAiAgentProposalToApp(payload);
+    expect(res.homeCookingRecipesTouched).toBe(true);
+    expect(mockLoadNutritionPresets).toHaveBeenCalledTimes(1);
+
+    // preset_kind === 'set' (id:1) は無傷のまま残ること
+    const setEntry = mockMealPresetsList.find((p) => p.id === 1);
+    expect(setEntry).toBeDefined();
+    expect(setEntry.preset_kind).toBe('set');
+    expect(setEntry.items[0].name).toBe('鶏胸肉');
+
+    // preset_kind === 'recipe' (id:2) が更新されること
+    const updatedRecipe = mockMealPresetsList.find((p) => p.id === 2);
+    expect(updatedRecipe.servings).toBe(2);
+    expect(updatedRecipe.cooking_time_minutes).toBe(15);
+    expect(JSON.parse(updatedRecipe.recipe_steps)).toEqual(['鶏肉を焼く', '玄米にのせる']);
+    expect(updatedRecipe.items).toHaveLength(2);
+
+    // 新規レシピが追加され、削除対象が消えていること
+    expect(mockMealPresetsList.some((p) => p.name === 'オートミール雑炊' && p.preset_kind === 'recipe')).toBe(true);
+    expect(mockMealPresetsList.some((p) => p.id === 3)).toBe(false);
+  });
+
+  test('workoutMenus は %1RM・ウォームアップ・delete を正しく反映し、共有バンドルにもレシピとルーティンが出力される', async () => {
+    mockRoutinesList = [
+      {
+        id: 10,
+        title: '既存の胸トレ',
+        description: '旧メニュー',
+        exercises: [
+          {
+            id: 1,
+            name: 'ベンチプレス',
+            muscle_group: '胸',
+            equipment: 'バーベル',
+            weight_mode: 'percent',
+            sets: [{ set_number: 1, weight: null, weight_percent: 80, reps: 5, rpe: 8, is_warmup: true }],
+          },
+        ],
+      },
+      {
+        id: 11,
+        title: '削除対象ルーティン',
+        description: '',
+        exercises: [],
+      },
+    ];
+    mockMealPresetsList = [
+      {
+        id: 50,
+        name: '鶏むね塩麹蒸し',
+        preset_kind: 'recipe',
+        servings: 1,
+        cooking_time_minutes: 10,
+        recipe_steps: JSON.stringify(['蒸す']),
+        created_at: 1700000000000,
+        items: [
+          {
+            id: 500,
+            preset_id: 50,
+            name: '鶏むね肉',
+            item_category: 'ingredient',
+            base_amount: 200,
+            unit: 'g',
+            calories: 216,
+            protein: 46.6,
+            fat: 3,
+            carbs: 0,
+            sodium: 0.2,
+            fiber: 0,
+          },
+        ],
+      },
+    ];
+
+    // 1. 共有テキスト・Driveバンドルに双方が含まれること
+    const bundle = await buildDriveExportBundle();
+    const exportedJson = JSON.parse(bundle.jsonContent);
+    expect(exportedJson.homeCookingRecipes).toHaveLength(1);
+    expect(exportedJson.homeCookingRecipes[0].name).toBe('鶏むね塩麹蒸し');
+    expect(bundle.markdownSummary).toContain('登録済み自炊レシピ');
+    expect(bundle.markdownSummary).toContain('80%1RM');
+    expect(bundle.markdownSummary).toContain('[W]');
+
+    const recipeShare = await buildHomeCookingRecipesShareText();
+    expect(recipeShare.recipeCount).toBe(1);
+    expect(recipeShare.shareText).toContain('鶏むね塩麹蒸し');
+    expect(recipeShare.shareText).toContain('"homeCookingRecipes"');
+
+    const routineShare = await buildWorkoutRoutinesShareText();
+    expect(routineShare.routineCount).toBe(2);
+    expect(routineShare.shareText).toContain('既存の胸トレ');
+    expect(routineShare.shareText).toContain('"workoutMenus"');
+
+    // 2. %1RM・is_warmup・delete を含む提案適用
+    const res = await applyAiAgentProposalToApp({
+      proposalId: 'prop_workout_ext_001',
+      updatedAt: '2026-12-16T22:00:00+09:00',
+      status: 'pending',
+      workoutMenus: [
+        {
+          id: 10,
+          action: 'upsert',
+          title: '既存の胸トレ改',
+          description: '1RMベース',
+          exercises: [
+            {
+              name: 'ベンチプレス',
+              weight_mode: 'percent',
+              warmup_threshold_percent: 60,
+              sets: [
+                { set_number: 1, weight_percent: 50, reps: 5, is_warmup: true },
+                { set_number: 2, weight_percent: 82.5, reps: 5, rpe: 8.5, is_warmup: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 11,
+          action: 'delete',
+          title: '削除対象ルーティン',
+          exercises: [],
+        },
+      ],
+    });
+
+    expect(res.workoutMenuTouched).toBe(true);
+    const updated = mockRoutinesList.find((r) => r.id === 10);
+    expect(updated.title).toBe('既存の胸トレ改');
+    expect(updated.exercises[0].weight_mode).toBe('percent');
+    expect(updated.exercises[0].warmup_threshold_percent).toBe(60);
+    expect(updated.exercises[0].sets[0].is_warmup).toBe(true);
+    expect(updated.exercises[0].sets[0].weight_percent).toBe(50);
+    expect(updated.exercises[0].sets[1].weight_percent).toBe(82.5);
+    expect(mockRoutinesList.some((r) => r.id === 11)).toBe(false);
   });
 });

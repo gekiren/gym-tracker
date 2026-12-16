@@ -407,7 +407,7 @@ export async function saveAgentGuideToDriveFolder(): Promise<{
   }
 }
 
-const AGENT_GUIDE_VERSION = '2.3.90-drive-file';
+const AGENT_GUIDE_VERSION = '2.3.98-drive-file';
 const AGENT_GUIDE_VERSION_KEY = 'google_drive_agent_guide_version';
 
 async function ensureGuideAndTemplateInFolder(
@@ -834,9 +834,50 @@ export async function dismissPendingProposal(
 }
 
 /**
+ * フォールバック用：テキスト（クリップボード貼付等）から直接 JSON 提案を読み込む
+ */
+export async function importProposalsFromText(
+  rawText: string,
+  options?: { forceApply?: boolean; fileName?: string }
+): Promise<{
+  status: 'applied' | 'pending_confirm' | 'error';
+  summary?: string;
+  error?: string;
+}> {
+  try {
+    const payload = parseProposalsJson(rawText);
+    if (!payload) {
+      return { status: 'error', error: 'JSONの内容が空です' };
+    }
+
+    const { counts, previewSummary } = summarizeProposal(payload);
+    const pending: PendingDriveProposal = {
+      fileName: options?.fileName || 'pasted_proposal.json',
+      detectedAt: new Date().toISOString(),
+      payload,
+      counts,
+      previewSummary,
+    };
+
+    const settings = await loadDriveSyncSettings();
+    if (options?.forceApply || settings.applyMode === 'auto') {
+      const res = await applyPendingProposalObject(pending, true);
+      return { status: 'applied', summary: res.summary };
+    } else {
+      useGoogleDriveSyncStore.getState().setPendingProposal(pending);
+      return { status: 'pending_confirm', summary: previewSummary };
+    }
+  } catch (error: any) {
+    return { status: 'error', error: error?.message || 'JSONの解析に失敗しました' };
+  }
+}
+
+/**
  * フォールバック用：端末内またはGoogleドライブドキュメントピッカーから直接 JSON ファイルを読み込む
  */
-export async function importProposalsFromLocalFile(): Promise<{
+export async function importProposalsFromLocalFile(options?: {
+  forceApply?: boolean;
+}): Promise<{
   status: 'applied' | 'pending_confirm' | 'cancelled' | 'error';
   summary?: string;
   error?: string;
@@ -853,28 +894,10 @@ export async function importProposalsFromLocalFile(): Promise<{
 
     const asset = pick.assets[0];
     const text = await FileSystem.readAsStringAsync(asset.uri);
-    const payload = parseProposalsJson(text);
-    if (!payload) {
-      return { status: 'error', error: 'JSONの内容が空です' };
-    }
-
-    const { counts, previewSummary } = summarizeProposal(payload);
-    const pending: PendingDriveProposal = {
+    return await importProposalsFromText(text, {
+      forceApply: options?.forceApply,
       fileName: asset.name || 'local_proposal.json',
-      detectedAt: new Date().toISOString(),
-      payload,
-      counts,
-      previewSummary,
-    };
-
-    const settings = await loadDriveSyncSettings();
-    if (settings.applyMode === 'auto') {
-      const res = await applyPendingProposalObject(pending, true);
-      return { status: 'applied', summary: res.summary };
-    } else {
-      useGoogleDriveSyncStore.getState().setPendingProposal(pending);
-      return { status: 'pending_confirm', summary: previewSummary };
-    }
+    });
   } catch (error: any) {
     return { status: 'error', error: error?.message || 'JSONファイルの読み込みに失敗しました' };
   }

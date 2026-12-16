@@ -12,6 +12,7 @@ import { PanGestureHandler } from 'react-native-gesture-handler';
 import { useFeatureSwipe } from '../../src/hooks/useFeatureSwipe';
 import { OnboardingModals } from '../../components/OnboardingModals';
 import { FeatureClassBar } from '../../components/FeatureClassBar';
+import { useGoogleDriveSyncStore } from '../../src/store/googleDriveSyncStore';
 
 export default function WorkoutHomeScreen() {
   const { colors } = useAppTheme();
@@ -23,6 +24,7 @@ export default function WorkoutHomeScreen() {
   const alwaysOneSet = useSettingsStore(state => state.settings.alwaysOneSet);
   const isActive = useWorkoutStore(state => state.isActive);
   const title = useWorkoutStore(state => state.title);
+  const appliedRevision = useGoogleDriveSyncStore(state => state.appliedRevision);
   const [routines, setRoutines] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -53,7 +55,7 @@ export default function WorkoutHomeScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchRoutines();
-    }, [])
+    }, [appliedRevision])
   );
 
   const fetchRoutines = async () => {

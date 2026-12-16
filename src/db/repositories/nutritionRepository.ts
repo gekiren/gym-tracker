@@ -451,6 +451,7 @@ export const addMealPreset = async (
     return newId;
   });
   triggerDebouncedDataBackup('meal_save', 20000);
+  triggerDebouncedDriveUpload('meal_preset_add', 10000);
   return presetId;
 };
 
@@ -511,6 +512,7 @@ export const updateMealPreset = async (
     }
   });
   triggerDebouncedDataBackup('meal_save', 20000);
+  triggerDebouncedDriveUpload('meal_preset_update', 10000);
 };
 
 export const deleteMealPreset = async (id: number): Promise<void> => {
@@ -520,6 +522,7 @@ export const deleteMealPreset = async (id: number): Promise<void> => {
     await conn.runAsync('DELETE FROM meal_presets WHERE id = ?', [id]);
   });
   triggerDebouncedDataBackup('meal_save', 20000);
+  triggerDebouncedDriveUpload('meal_preset_delete', 10000);
 };
 
 export const updateMealPresetOrders = async (
@@ -534,6 +537,7 @@ export const updateMealPresetOrders = async (
       );
     }
   });
+  triggerDebouncedDriveUpload('meal_preset_reorder', 10000);
 };
 
 export const applyMealPresetToDate = async (

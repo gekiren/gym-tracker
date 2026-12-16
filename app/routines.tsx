@@ -9,6 +9,7 @@ import { useWorkoutStore } from '../src/store/workoutStore';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { translateExercise } from '../src/i18n';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
+import ExternalAiSyncModal from '../components/ai/ExternalAiSyncModal';
 import { checkDriveForProposals } from '../src/services/googleDriveSyncService';
 import { useGoogleDriveSyncStore } from '../src/store/googleDriveSyncStore';
 
@@ -21,6 +22,7 @@ export default function RoutinesScreen() {
   const { t } = useTranslation();
   const [routines, setRoutines] = useState<any[]>([]);
   const [isReorderMode, setIsReorderMode] = useState(false);
+  const [showExternalAiModal, setShowExternalAiModal] = useState(false);
   const [deletingRoutine, setDeletingRoutine] = useState<{ id: number; title: string } | null>(null);
   const isPremium = useSettingsStore(state => state.settings.isPremium);
   const isEarly = useSettingsStore(state => state.settings.isEarlyAdopter);
@@ -128,6 +130,18 @@ export default function RoutinesScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        <TouchableOpacity
+          style={[styles.externalAiBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => setShowExternalAiModal(true)}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+          <Text style={[styles.externalAiBtnText, { color: colors.text }]}>
+            外部AIと共有・提案を読み込む
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+
         {routines.map((r, index) => (
           <TouchableOpacity 
             key={r.id} 
@@ -206,6 +220,13 @@ export default function RoutinesScreen() {
         }}
         onCancel={() => setDeletingRoutine(null)}
       />
+
+      <ExternalAiSyncModal
+        visible={showExternalAiModal}
+        mode="workout_routines"
+        onClose={() => setShowExternalAiModal(false)}
+        onApplied={fetchRoutines}
+      />
     </View>
   );
 }
@@ -218,6 +239,22 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: 'bold' },
   reorderToggleBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16, paddingBottom: 32 },
+  externalAiBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 16,
+    gap: 8,
+  },
+  externalAiBtnText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   routineCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, borderRadius: 16, marginBottom: 16, borderWidth: 1 },
   routineTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
   routineDesc: { fontSize: 14 },

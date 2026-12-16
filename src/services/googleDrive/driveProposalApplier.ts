@@ -1,21 +1,35 @@
 import {
   addCustomExercise,
+  addMealPreset,
   addRoutine,
+  deleteMealPreset,
+  deleteRoutine,
   getAllHabitLogs,
   getAllTimeLogs,
   getBodyLogByDate,
   getExercises,
   getHabitItems,
+  getMealPresets,
   getRoutines,
   getSettings,
   saveSetting,
+  updateMealPreset,
   updateRoutine,
   upsertBodyLog,
   withDBQueue,
 } from '../../db/database';
-import { Exercise, HabitItem, HabitLog, RoutineExercise, RoutineSet } from '../../db/types';
+import {
+  Exercise,
+  HabitItem,
+  HabitLog,
+  MealPresetItem,
+  MealPresetItemCategory,
+  RoutineExercise,
+  RoutineSet,
+} from '../../db/types';
 import { useLifelogStore } from '../../store/lifelogStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { parseRecipeSteps, serializeRecipeSteps } from '../../utils/recipeUtils';
 import { normalizeToDateISO } from '../obsidian/obsidianFormatter';
 import { writeBodyLogsBatchToHealthConnect } from '../health/healthWriter';
 import { withDriveTriggerSuppressed } from './driveSyncTrigger';
@@ -26,6 +40,8 @@ import {
   ProposalSummaryCounts,
   ProposedBodyCompositionLog,
   ProposedHabitManagement,
+  ProposedHomeCookingRecipe,
+  ProposedWorkoutMenu,
   TrainerAdviceEntry,
 } from './types';
 
@@ -160,6 +176,27 @@ export function parseProposalsJson(rawText: string): AiAgentProposalsPayload | n
     habits = parsed.habits as ProposedHabitManagement;
   }
 
+  let workoutMenus: ProposedWorkoutMenu[] | undefined;
+  const rawWorkoutMenus = parsed.workoutMenus ?? parsed.workout_menus ?? parsed.myRoutines;
+  if (Array.isArray(rawWorkoutMenus)) {
+    workoutMenus = rawWorkoutMenus;
+  } else if (
+    rawWorkoutMenus &&
+    typeof rawWorkoutMenus === 'object' &&
+    Array.isArray(rawWorkoutMenus.exercises)
+  ) {
+    workoutMenus = [rawWorkoutMenus as ProposedWorkoutMenu];
+  }
+
+  let homeCookingRecipes: ProposedHomeCookingRecipe[] | undefined;
+  const rawRecipes =
+    parsed.homeCookingRecipes ?? parsed.home_cooking_recipes ?? parsed.recipes ?? parsed.homeRecipes;
+  if (Array.isArray(rawRecipes)) {
+    homeCookingRecipes = rawRecipes;
+  } else if (rawRecipes && typeof rawRecipes === 'object' && typeof rawRecipes.name === 'string') {
+    homeCookingRecipes = [rawRecipes as ProposedHomeCookingRecipe];
+  }
+
   return {
     schemaVersion: typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1,
     proposalId,
@@ -168,7 +205,8 @@ export function parseProposalsJson(rawText: string): AiAgentProposalsPayload | n
     status: parsed.status,
     appliedAt: parsed.appliedAt,
     trainerAdvice: parsed.trainerAdvice,
-    workoutMenus: Array.isArray(parsed.workoutMenus) ? parsed.workoutMenus : undefined,
+    workoutMenus,
+    homeCookingRecipes,
     dailyRoutines: Array.isArray(parsed.dailyRoutines) ? parsed.dailyRoutines : undefined,
     timeManagement:
       parsed.timeManagement && typeof parsed.timeManagement === 'object'
@@ -230,6 +268,7 @@ export function summarizeProposal(payload: AiAgentProposalsPayload): {
 } {
   const adviceList = normalizeAdviceEntries(payload);
   const workoutMenusCount = payload.workoutMenus?.length ?? 0;
+  const homeCookingRecipesCount = payload.homeCookingRecipes?.length ?? 0;
   const dailyRoutinesCount = payload.dailyRoutines?.length ?? 0;
   const timePlansCount = payload.timeManagement?.plans?.length ?? 0;
   const timeActualLogsCount = payload.timeManagement?.actualLogs?.length ?? 0;
@@ -244,6 +283,7 @@ export function summarizeProposal(payload: AiAgentProposalsPayload): {
   const counts: ProposalSummaryCounts = {
     adviceCount: adviceList.length,
     workoutMenusCount,
+    homeCookingRecipesCount,
     dailyRoutinesCount,
     timePlansCount,
     timeActualLogsCount,
@@ -259,6 +299,7 @@ export function summarizeProposal(payload: AiAgentProposalsPayload): {
   const parts: string[] = [];
   if (counts.adviceCount > 0) parts.push(`トレーナーアドバイス ${counts.adviceCount}件`);
   if (counts.workoutMenusCount > 0) parts.push(`筋トレメニュー ${counts.workoutMenusCount}件`);
+  if (counts.homeCookingRecipesCount > 0) parts.push(`自炊レシピ ${counts.homeCookingRecipesCount}件`);
   if (counts.dailyRoutinesCount > 0) parts.push(`デイリールーティン ${counts.dailyRoutinesCount}件`);
   const timeTotal =
     counts.timePlansCount +
@@ -297,6 +338,7 @@ export function isNewPendingProposal(
   const hasAnyContent =
     counts.adviceCount +
       counts.workoutMenusCount +
+      counts.homeCookingRecipesCount +
       counts.dailyRoutinesCount +
       counts.timePlansCount +
       counts.timeActualLogsCount +
@@ -342,6 +384,7 @@ export async function applyAiAgentProposalToApp(
   advices: TrainerAdviceEntry[];
   appliedHistory: AppliedProposalHistoryEntry[];
   workoutMenuTouched: boolean;
+  homeCookingRecipesTouched: boolean;
   dailyRoutineTouched: boolean;
   timeManagementTouched: boolean;
   habitsTouched: boolean;
@@ -352,6 +395,7 @@ export async function applyAiAgentProposalToApp(
   return await withDriveTriggerSuppressed(async () => {
     const allSettings = await getSettings();
     let workoutMenuTouched = false;
+    let homeCookingRecipesTouched = false;
     let dailyRoutineTouched = false;
     let timeManagementTouched = false;
     let habitsTouched = false;
@@ -369,16 +413,40 @@ export async function applyAiAgentProposalToApp(
       await saveSetting(DRIVE_ADVICES_SETTING_KEY, JSON.stringify(mergedAdvices));
     }
 
-    // 2. 筋トレメニュー (workout_routines) の追加・更新
+    // 2. 筋トレメニュー（マイ ルーティン / workout_routines）の追加・更新・削除
     if (payload.workoutMenus && payload.workoutMenus.length > 0) {
       const existingExercises = (await getExercises()) as Exercise[];
       const exerciseByName = new Map<string, Exercise>(
         existingExercises.map((e) => [e.name.trim().toLowerCase(), e])
       );
-      const existingRoutines = await getRoutines();
+      const existingRoutines = [...(await getRoutines())];
 
       for (const menu of payload.workoutMenus) {
-        if (!menu?.title || !Array.isArray(menu.exercises) || menu.exercises.length === 0) {
+        const cleanTitle = typeof menu?.title === 'string' ? menu.title.trim() : '';
+        if (!cleanTitle && typeof menu?.id !== 'number') {
+          continue;
+        }
+
+        const existingTarget =
+          menu.action === 'create'
+            ? undefined
+            : existingRoutines.find(
+                (r) =>
+                  (typeof menu.id === 'number' && r.id === menu.id) ||
+                  (cleanTitle && r.title.trim().toLowerCase() === cleanTitle.toLowerCase())
+              );
+
+        if (menu.action === 'delete') {
+          if (existingTarget && typeof deleteRoutine === 'function') {
+            await deleteRoutine(existingTarget.id);
+            const idx = existingRoutines.findIndex((r) => r.id === existingTarget.id);
+            if (idx !== -1) existingRoutines.splice(idx, 1);
+            workoutMenuTouched = true;
+          }
+          continue;
+        }
+
+        if (!cleanTitle || !Array.isArray(menu.exercises) || menu.exercises.length === 0) {
           continue;
         }
         const resolvedExercises: RoutineExercise[] = [];
@@ -425,13 +493,21 @@ export async function applyAiAgentProposalToApp(
             exerciseByName.set(lower, exObj);
           }
 
+          const weightMode: 'weight' | 'percent' =
+            proposedEx.weight_mode === 'percent' ? 'percent' : 'weight';
+
           const sets: RoutineSet[] =
             Array.isArray(proposedEx.sets) && proposedEx.sets.length > 0
               ? proposedEx.sets.map((s, idx) => ({
                   set_number: s.set_number ?? idx + 1,
                   reps: s.reps ?? null,
                   weight: s.weight ?? null,
+                  weight_percent:
+                    typeof s.weight_percent === 'number' && Number.isFinite(s.weight_percent)
+                      ? s.weight_percent
+                      : null,
                   rpe: s.rpe ?? null,
+                  is_warmup: Boolean(s.is_warmup),
                   speed: s.speed ?? null,
                   incline: s.incline ?? null,
                   side: s.side ?? null,
@@ -439,9 +515,9 @@ export async function applyAiAgentProposalToApp(
                   stance: s.stance ?? null,
                 }))
               : [
-                  { set_number: 1, reps: 10, weight: null, rpe: null },
-                  { set_number: 2, reps: 10, weight: null, rpe: null },
-                  { set_number: 3, reps: 10, weight: null, rpe: null },
+                  { set_number: 1, reps: 10, weight: null, weight_percent: null, rpe: null, is_warmup: false },
+                  { set_number: 2, reps: 10, weight: null, weight_percent: null, rpe: null, is_warmup: false },
+                  { set_number: 3, reps: 10, weight: null, weight_percent: null, rpe: null, is_warmup: false },
                 ];
 
           resolvedExercises.push({
@@ -454,19 +530,14 @@ export async function applyAiAgentProposalToApp(
             default_stance: proposedEx.default_stance ?? exObj.default_stance,
             weight_step: proposedEx.weight_step ?? exObj.weight_step,
             rest_seconds: proposedEx.rest_seconds ?? exObj.rest_seconds,
+            warmup_threshold_percent:
+              proposedEx.warmup_threshold_percent ?? exObj.warmup_threshold_percent ?? null,
+            weight_mode: weightMode,
             sets,
           });
         }
 
         if (resolvedExercises.length === 0) continue;
-
-        const cleanTitle = menu.title.trim();
-        const existingTarget =
-          menu.action === 'create'
-            ? undefined
-            : existingRoutines.find(
-                (r) => r.title.trim().toLowerCase() === cleanTitle.toLowerCase()
-              );
 
         if (existingTarget) {
           await updateRoutine(
@@ -475,10 +546,166 @@ export async function applyAiAgentProposalToApp(
             menu.description ?? existingTarget.description ?? '',
             resolvedExercises
           );
+          existingTarget.title = cleanTitle;
+          existingTarget.description = menu.description ?? existingTarget.description ?? '';
+          existingTarget.exercises = resolvedExercises;
         } else {
           await addRoutine(cleanTitle, menu.description || '', resolvedExercises);
         }
         workoutMenuTouched = true;
+      }
+    }
+
+    // 2.5 自炊レシピ (meal_presets WHERE preset_kind = 'recipe') の追加・更新・削除
+    if (payload.homeCookingRecipes && payload.homeCookingRecipes.length > 0) {
+      const existingPresets = typeof getMealPresets === 'function' ? await getMealPresets() : [];
+      // 献立セット (preset_kind === 'set') を誤って上書きしないよう、必ず 'recipe' のみに限定する
+      const existingRecipes = existingPresets.filter((p) => p.preset_kind === 'recipe');
+
+      const toNonNegative = (val: unknown, fallback = 0): number => {
+        const n = Number(val);
+        return Number.isFinite(n) && n >= 0 ? n : fallback;
+      };
+
+      const normalizeCategory = (cat: unknown): MealPresetItemCategory => {
+        if (cat === 'seasoning' || cat === 'other' || cat === 'ingredient') return cat;
+        return 'ingredient';
+      };
+
+      for (const recipe of payload.homeCookingRecipes) {
+        const cleanName = typeof recipe?.name === 'string' ? recipe.name.trim() : '';
+        if (!cleanName && typeof recipe?.id !== 'number') {
+          continue;
+        }
+
+        const matched =
+          recipe.action === 'create'
+            ? undefined
+            : existingRecipes.find(
+                (r) =>
+                  (typeof recipe.id === 'number' && r.id === recipe.id) ||
+                  (cleanName && r.name.trim().toLowerCase() === cleanName.toLowerCase())
+              );
+
+        if (recipe.action === 'delete') {
+          if (matched && typeof deleteMealPreset === 'function') {
+            await deleteMealPreset(matched.id);
+            const idx = existingRecipes.findIndex((r) => r.id === matched.id);
+            if (idx !== -1) existingRecipes.splice(idx, 1);
+            homeCookingRecipesTouched = true;
+          }
+          continue;
+        }
+
+        const rawSteps: string[] = Array.isArray(recipe.steps)
+          ? recipe.steps.map((s) => String(s ?? '').trim()).filter(Boolean)
+          : Array.isArray(recipe.recipe_steps)
+            ? recipe.recipe_steps.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : typeof recipe.recipe_steps === 'string'
+              ? parseRecipeSteps(recipe.recipe_steps)
+              : [];
+        const hasStepsInput =
+          recipe.steps !== undefined || recipe.recipe_steps !== undefined;
+
+        const hasItemsInput = Array.isArray(recipe.items);
+        const normalizedItems: Omit<MealPresetItem, 'id' | 'preset_id'>[] = hasItemsInput
+          ? (recipe.items || [])
+              .filter((it) => it && typeof it.name === 'string' && it.name.trim().length > 0)
+              .map((it, idx) => {
+                const rawBase = Number(it.base_amount);
+                const baseAmount = Number.isFinite(rawBase) && rawBase > 0 ? rawBase : 1;
+                const unit =
+                  typeof it.unit === 'string' && it.unit.trim() ? it.unit.trim() : 'g';
+                return {
+                  name: it.name.trim(),
+                  item_category: normalizeCategory(it.item_category),
+                  base_amount: baseAmount,
+                  unit,
+                  calories: Math.round(toNonNegative(it.calories, 0)),
+                  protein: parseFloat(toNonNegative(it.protein, 0).toFixed(1)),
+                  fat: parseFloat(toNonNegative(it.fat, 0).toFixed(1)),
+                  carbs: parseFloat(toNonNegative(it.carbs, 0).toFixed(1)),
+                  sodium: parseFloat(toNonNegative(it.sodium, 0).toFixed(1)),
+                  fiber: parseFloat(toNonNegative(it.fiber, 0).toFixed(1)),
+                  memo: typeof it.memo === 'string' ? it.memo.trim() || undefined : undefined,
+                  sort_order: idx,
+                };
+              })
+          : [];
+
+        const rawServings = Number(recipe.servings);
+        const servings =
+          Number.isFinite(rawServings) && rawServings > 0 ? rawServings : undefined;
+        const rawCookTime =
+          recipe.cooking_time_minutes === null
+            ? null
+            : Number(recipe.cooking_time_minutes);
+        const cookingTimeMinutes =
+          recipe.cooking_time_minutes === undefined
+            ? undefined
+            : rawCookTime === null
+              ? null
+              : Number.isFinite(rawCookTime) && rawCookTime >= 0
+                ? Math.round(rawCookTime)
+                : undefined;
+
+        if (matched && typeof updateMealPreset === 'function') {
+          await updateMealPreset(
+            matched.id,
+            {
+              name: cleanName || matched.name,
+              meal_type: recipe.meal_type ?? matched.meal_type,
+              meal_time: recipe.meal_time ?? matched.meal_time,
+              memo: recipe.memo !== undefined ? recipe.memo : matched.memo,
+              preset_kind: 'recipe',
+              servings: servings ?? matched.servings ?? 1,
+              cooking_time_minutes:
+                cookingTimeMinutes !== undefined
+                  ? cookingTimeMinutes
+                  : matched.cooking_time_minutes ?? null,
+              recipe_steps: hasStepsInput
+                ? serializeRecipeSteps(rawSteps)
+                : matched.recipe_steps ?? null,
+            },
+            hasItemsInput ? normalizedItems : undefined
+          );
+          homeCookingRecipesTouched = true;
+        } else if (cleanName && typeof addMealPreset === 'function') {
+          const newId = await addMealPreset(
+            {
+              name: cleanName,
+              meal_type: recipe.meal_type || 'dinner',
+              meal_time: recipe.meal_time || undefined,
+              memo: recipe.memo || undefined,
+              sort_order: existingRecipes.length,
+              created_at: Date.now(),
+              preset_kind: 'recipe',
+              servings: servings ?? 1,
+              cooking_time_minutes: cookingTimeMinutes ?? null,
+              recipe_steps: serializeRecipeSteps(rawSteps),
+            },
+            normalizedItems
+          );
+          existingRecipes.push({
+            id: newId,
+            name: cleanName,
+            preset_kind: 'recipe',
+            servings: servings ?? 1,
+            created_at: Date.now(),
+            items: [],
+          });
+          homeCookingRecipesTouched = true;
+        }
+      }
+
+      if (homeCookingRecipesTouched) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { useNutritionStore } = require('../../store/nutritionStore');
+          await useNutritionStore.getState().loadPresets();
+        } catch (err) {
+          console.warn('[GoogleDriveSync] Failed to refresh nutritionStore presets:', err);
+        }
       }
     }
 
@@ -1276,6 +1503,7 @@ export async function applyAiAgentProposalToApp(
       advices: mergedAdvices,
       appliedHistory: nextHistory,
       workoutMenuTouched,
+      homeCookingRecipesTouched,
       dailyRoutineTouched,
       timeManagementTouched,
       habitsTouched,

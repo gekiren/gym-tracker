@@ -47,7 +47,9 @@ export interface ProposedWorkoutSet {
   set_number?: number;
   reps?: number | null;
   weight?: number | null;
+  weight_percent?: number | null;
   rpe?: number | null;
+  is_warmup?: boolean;
   speed?: number | null;
   incline?: number | null;
   side?: string | null;
@@ -64,14 +66,45 @@ export interface ProposedWorkoutExercise {
   default_stance?: string | null;
   weight_step?: number;
   rest_seconds?: number | null;
+  warmup_threshold_percent?: number | null;
+  weight_mode?: 'weight' | 'percent';
   sets?: ProposedWorkoutSet[];
 }
 
 export interface ProposedWorkoutMenu {
-  action?: 'upsert' | 'create' | 'replace';
+  id?: number;
+  action?: 'upsert' | 'create' | 'replace' | 'delete';
   title: string;
   description?: string;
   exercises: ProposedWorkoutExercise[];
+}
+
+export interface ProposedHomeCookingRecipeItem {
+  name: string;
+  item_category?: 'ingredient' | 'seasoning' | 'other';
+  base_amount?: number;
+  unit?: string;
+  calories?: number;
+  protein?: number;
+  fat?: number;
+  carbs?: number;
+  sodium?: number;
+  fiber?: number;
+  memo?: string;
+}
+
+export interface ProposedHomeCookingRecipe {
+  id?: number;
+  action?: 'upsert' | 'create' | 'delete';
+  name: string;
+  meal_type?: 'breakfast' | 'lunch' | 'dinner' | 'snack' | string;
+  meal_time?: string;
+  servings?: number;
+  cooking_time_minutes?: number | null;
+  memo?: string;
+  steps?: string[];
+  recipe_steps?: string | string[];
+  items?: ProposedHomeCookingRecipeItem[];
 }
 
 export interface ProposedDailyRoutineTask {
@@ -229,6 +262,7 @@ export interface AiAgentProposalsPayload {
         focusAreas?: string[];
       }>;
   workoutMenus?: ProposedWorkoutMenu[];
+  homeCookingRecipes?: ProposedHomeCookingRecipe[];
   dailyRoutines?: ProposedDailyRoutine[];
   timeManagement?: ProposedTimeManagement;
   habits?: ProposedHabitManagement;
@@ -239,6 +273,7 @@ export interface AiAgentProposalsPayload {
 export interface ProposalSummaryCounts {
   adviceCount: number;
   workoutMenusCount: number;
+  homeCookingRecipesCount: number;
   dailyRoutinesCount: number;
   timePlansCount: number;
   timeActualLogsCount: number;

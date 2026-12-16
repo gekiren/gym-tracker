@@ -80,6 +80,7 @@ interface Props {
   ) => Promise<void>;
   onDeleteRecipe: (id: number) => Promise<void>;
   onUpdateOrder: (orders: { id: number; sort_order: number }[]) => Promise<void>;
+  onOpenExternalAiSync?: () => void;
 }
 
 type SubDialogType =
@@ -102,6 +103,7 @@ export default function ManageRecipesModal({
   onUpdateRecipe,
   onDeleteRecipe,
   onUpdateOrder,
+  onOpenExternalAiSync,
 }: Props) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -860,6 +862,20 @@ export default function ManageRecipesModal({
                 <Text style={styles.newBtnText}>＋ 新しい自炊レシピを作成</Text>
               </TouchableOpacity>
 
+              {onOpenExternalAiSync && (
+                <TouchableOpacity
+                  style={styles.externalAiBtn}
+                  onPress={onOpenExternalAiSync}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+                  <Text style={styles.externalAiBtnText}>
+                    外部AIと共有・提案を読み込む
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+
               {recipes.length === 0 ? (
                 <View style={styles.emptyList}>
                   <Ionicons
@@ -1443,6 +1459,26 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       color: '#ffffff',
       fontSize: 14,
       fontWeight: 'bold',
+    },
+    externalAiBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      minHeight: 44,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginBottom: 16,
+      gap: 8,
+    },
+    externalAiBtnText: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '600',
     },
     emptyList: {
       alignItems: 'center',
