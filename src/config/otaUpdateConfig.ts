@@ -11,21 +11,21 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.98',
+  version: '2.3.99',
   title: {
-    ja: '🤖 自炊レシピ＆マイ ルーティンの外部AI双方向連携を追加',
-    en: '🤖 Two-Way External AI Sync for Recipes & My Routines',
+    ja: '🍳 自炊レシピの取り分け分量（1/2・1/4・N等分）記録を改善',
+    en: '🍳 Improved Home-Cooking Portion Splitting (1/2, 1/4 & Custom Fractions)',
   },
   notes: {
     ja: [
-      '栄養管理の「自炊レシピ」について、GoogleドライブAI双方向同期でのデータ共有と提案読み込みに対応しました。',
-      '自炊レシピ管理画面とワークアウト「マイ ルーティン」画面から、外部AIへ現在の登録内容＋専用プロンプトを共有し、提案JSONを直接読み込めるようになりました。',
-      'マイ ルーティンの外部AI連携で %1RM 指定・ウォームアップセット・削除アクションにも対応しました。',
+      '自炊メニューの記録画面最上部にリアルタイムのカロリー・PFCサマリーを追加し、1/4・1/3・1/2・2/3・3/4 の割合をすぐ確認して記録できるようにしました。',
+      '「何等分したか（2〜8等分）× 食べた食数」や分数・％の直接入力（例: 1/5, 30%）、複数食分レシピの「1食分」ワンタップ選択に対応しました。',
+      '食事ログ名への取り分け表記（(1/4) 等）の付与と、食事ログ編集画面での 1/4・1/3・分数入力に対応しました。',
     ],
     en: [
-      'Added home-cooking recipe export and proposal import support to Google Drive two-way AI sync.',
-      'Added direct External AI share & JSON proposal import dialogs inside both Home-Cooking Recipes and My Routines screens.',
-      'Enhanced workout routine AI sync to preserve %1RM targets, warmup sets, and delete actions.',
+      'Added a pinned live calorie/PFC summary bar and expanded quick portion chips (1/4, 1/3, 1/2, 2/3, 3/4) in the home-cooking recipe logger.',
+      'Added an interactive portion splitter (2-8 servings x eaten count), custom fraction/percent input (e.g., 1/5, 30%), and 1-tap single-serving shortcuts for multi-serving recipes.',
+      'Added fraction labels to logged meal names and 1/4 / 1/3 / fraction multiplier support in the meal log editor.',
     ],
   },
 };
