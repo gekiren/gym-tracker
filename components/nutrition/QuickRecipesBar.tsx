@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { MealPresetWithItems } from '../../src/db/types';
 import { useAppTheme } from '../../src/theme';
-import { calculateRecipeTotals, parseRecipeSteps } from '../../src/utils/recipeUtils';
+import { calculateRecipeTotals, formatAmount, parseRecipeSteps } from '../../src/utils/recipeUtils';
 
 interface Props {
   recipes: MealPresetWithItems[];
@@ -120,6 +120,9 @@ export default function QuickRecipesBar({
                 {Boolean(recipe.cooking_time_minutes) && (
                   <Text style={styles.metaTag}>⏱ {recipe.cooking_time_minutes}分</Text>
                 )}
+                {Boolean(recipe.servings && recipe.servings > 1) && (
+                  <Text style={styles.metaTag}>🍽 {formatAmount(recipe.servings!)}食</Text>
+                )}
                 <Text style={styles.metaTag}>{recipe.items.length}種</Text>
               </View>
 
@@ -128,8 +131,12 @@ export default function QuickRecipesBar({
               </Text>
 
               <View style={styles.chipBottomRow}>
-                <Text style={styles.chipCal}>
-                  {totals.calories > 0 ? `${totals.calories}kcal` : '栄養未設定'}
+                <Text style={styles.chipCal} numberOfLines={1}>
+                  {totals.calories > 0
+                    ? recipe.servings && recipe.servings > 1
+                      ? `1食約${Math.round(totals.calories / recipe.servings)}kcal`
+                      : `${totals.calories}kcal`
+                    : '栄養未設定'}
                 </Text>
                 <TouchableOpacity
                   style={styles.stepsQuickBtn}

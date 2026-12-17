@@ -1,10 +1,13 @@
 import {
+  buildRecipeDishName,
   buildRecipeMealMemo,
   calculateItemNutrition,
   calculateRecipeTotals,
   formatAmount,
+  formatPortionLabel,
   getSmartStep,
   normalizeNumericInput,
+  parsePortionInput,
   parseRecipeSteps,
   serializeRecipeSteps,
 } from '../recipeUtils';
@@ -158,5 +161,39 @@ describe('recipeUtils', () => {
     expect(memo).toContain('【使用材料】鶏むね肉 250g / 醤油 1.5大さじ（×0.5 取り分け）');
     expect(memo).not.toContain('塩');
     expect(memo).toContain('弱火で焼く');
+  });
+
+  it('parses fraction, percent, and decimal portion inputs safely', () => {
+    expect(parsePortionInput('1/4')).toBe(0.25);
+    expect(parsePortionInput('１／２')).toBe(0.5);
+    expect(parsePortionInput('1/3')).toBeCloseTo(1 / 3, 5);
+    expect(parsePortionInput('2/5')).toBe(0.4);
+    expect(parsePortionInput('25%')).toBe(0.25);
+    expect(parsePortionInput('５０％')).toBe(0.5);
+    expect(parsePortionInput('0.75')).toBe(0.75);
+    expect(parsePortionInput('×1.5')).toBe(1.5);
+    expect(parsePortionInput('1/')).toBeNull();
+    expect(parsePortionInput('0/4')).toBeNull();
+    expect(parsePortionInput('1/0')).toBeNull();
+    expect(parsePortionInput('0')).toBeNull();
+    expect(parsePortionInput('-0.5')).toBeNull();
+    expect(parsePortionInput('')).toBeNull();
+  });
+
+  it('formats portion labels and dish names clearly', () => {
+    expect(formatPortionLabel(0.25)).toBe('1/4');
+    expect(formatPortionLabel(0.5)).toBe('1/2');
+    expect(formatPortionLabel(1 / 3)).toBe('1/3');
+    expect(formatPortionLabel(0.33)).toBe('1/3');
+    expect(formatPortionLabel(0.75)).toBe('3/4');
+    expect(formatPortionLabel(0.2)).toBe('1/5');
+    expect(formatPortionLabel(1 / 6)).toBe('1/6');
+    expect(formatPortionLabel(1.5)).toBe('×1.5');
+    expect(formatPortionLabel(1.0)).toBe('1x');
+
+    expect(buildRecipeDishName('鶏むねトマト煮', 1.0)).toBe('鶏むねトマト煮');
+    expect(buildRecipeDishName('鶏むねトマト煮', 0.5)).toBe('鶏むねトマト煮 (1/2)');
+    expect(buildRecipeDishName('鶏むねトマト煮', 0.25)).toBe('鶏むねトマト煮 (1/4)');
+    expect(buildRecipeDishName('鶏むねトマト煮', 1 / 3)).toBe('鶏むねトマト煮 (1/3)');
   });
 });

@@ -30,6 +30,93 @@ export function normalizeNumericInput(raw: string): number {
   return parsed;
 }
 
+const COMMON_FRACTIONS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1 / 8, label: '1/8' },
+  { value: 1 / 6, label: '1/6' },
+  { value: 0.2, label: '1/5' },
+  { value: 0.25, label: '1/4' },
+  { value: 1 / 3, label: '1/3' },
+  { value: 0.4, label: '2/5' },
+  { value: 0.5, label: '1/2' },
+  { value: 0.6, label: '3/5' },
+  { value: 2 / 3, label: '2/3' },
+  { value: 0.75, label: '3/4' },
+  { value: 0.8, label: '4/5' },
+  { value: 5 / 6, label: '5/6' },
+];
+
+/**
+ * 分数("1/4")、パーセント("25%")、小数("0.25")などの入力を割合数値へ変換する（不正値は null）
+ */
+export function parsePortionInput(raw: string): number | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const normalized = raw
+    .trim()
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[．。]/g, '.')
+    .replace(/／/g, '/')
+    .replace(/％/g, '%')
+    .replace(/，/g, '')
+    .replace(/[×xX倍]/g, '')
+    .trim();
+
+  if (!normalized) return null;
+
+  const fractionMatch = normalized.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (fractionMatch) {
+    const numerator = parseFloat(fractionMatch[1]);
+    const denominator = parseFloat(fractionMatch[2]);
+    if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || numerator <= 0 || denominator <= 0) {
+      return null;
+    }
+    const ratio = numerator / denominator;
+    return Number.isFinite(ratio) && ratio > 0 && ratio <= 100 ? ratio : null;
+  }
+
+  const percentMatch = normalized.match(/^(\d+(?:\.\d+)?)\s*%$/);
+  if (percentMatch) {
+    const pct = parseFloat(percentMatch[1]);
+    if (!Number.isFinite(pct) || pct <= 0) return null;
+    const ratio = pct / 100;
+    return ratio > 0 && ratio <= 100 ? ratio : null;
+  }
+
+  if (/^\d+(?:\.\d+)?$/.test(normalized)) {
+    const val = parseFloat(normalized);
+    if (!Number.isFinite(val) || val <= 0 || val > 100) return null;
+    return val;
+  }
+
+  return null;
+}
+
+/**
+ * 取り分け割合を分数や倍率の読みやすいラベルに整形する（例: 0.25 -> "1/4", 0.5 -> "1/2", 1.5 -> "×1.5"）
+ */
+export function formatPortionLabel(portionRatio: number): string {
+  if (!Number.isFinite(portionRatio) || portionRatio <= 0) return '1x';
+  if (Math.abs(portionRatio - 1) <= 0.001) return '1x';
+
+  for (const frac of COMMON_FRACTIONS) {
+    if (Math.abs(portionRatio - frac.value) <= 0.004) {
+      return frac.label;
+    }
+  }
+  return `×${formatAmount(portionRatio)}`;
+}
+
+/**
+ * 取り分け割合に応じた食事ログ用の料理名を生成する（例: 鶏むね煮 (1/4)）
+ */
+export function buildRecipeDishName(baseName: string, portionRatio: number = 1.0): string {
+  const trimmed = (baseName || '').trim();
+  if (!trimmed) return '';
+  if (!Number.isFinite(portionRatio) || portionRatio <= 0 || Math.abs(portionRatio - 1) <= 0.001) {
+    return trimmed;
+  }
+  return `${trimmed} (${formatPortionLabel(portionRatio)})`;
+}
+
 /**
  * 数値を見やすい表記にフォーマットする（例: 1.50 -> "1.5", 200.0 -> "200"）
  */

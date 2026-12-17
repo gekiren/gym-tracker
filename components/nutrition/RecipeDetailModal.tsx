@@ -20,11 +20,14 @@ import { ApplyRecipePresetOptions } from '../../src/db/repositories/nutritionRep
 import { useAppTheme } from '../../src/theme';
 import { getDefaultMealType, getCurrentTimeStr } from '../../src/utils/nutritionUtils';
 import {
+  buildRecipeDishName,
   calculateItemNutrition,
   calculateRecipeTotals,
   formatAmount,
+  formatPortionLabel,
   getSmartStep,
   normalizeNumericInput,
+  parsePortionInput,
   parseRecipeSteps,
 } from '../../src/utils/recipeUtils';
 import TimeWheelPicker from './TimeWheelPicker';
@@ -42,13 +45,17 @@ const MEAL_TYPES = [
 ] as const;
 
 const PORTION_OPTIONS = [
-  { value: 0.25, label: '1/4' },
-  { value: 0.33, label: '1/3' },
-  { value: 0.5, label: '1/2' },
-  { value: 1.0, label: '標準(1x)' },
-  { value: 1.5, label: '1.5倍' },
-  { value: 2.0, label: '2倍' },
+  { value: 0.25, label: '1/4', sub: '25%' },
+  { value: 1 / 3, label: '1/3', sub: '33%' },
+  { value: 0.5, label: '1/2', sub: '半分' },
+  { value: 2 / 3, label: '2/3', sub: '67%' },
+  { value: 0.75, label: '3/4', sub: '75%' },
+  { value: 1.0, label: '全量', sub: '1x' },
+  { value: 1.5, label: '1.5倍', sub: '' },
+  { value: 2.0, label: '2倍', sub: '' },
 ];
+
+const SPLIT_COUNTS = [2, 3, 4, 5, 6, 8] as const;
 
 interface Props {
   visible: boolean;
@@ -80,6 +87,10 @@ export default function RecipeDetailModal({
   const [mealType, setMealType] = useState<string>(getDefaultMealType());
   const [mealTime, setMealTime] = useState<string>(getCurrentTimeStr());
   const [portionRatio, setPortionRatio] = useState<number>(1.0);
+  const [showPortionBuilder, setShowPortionBuilder] = useState<boolean>(false);
+  const [splitTotalCount, setSplitTotalCount] = useState<number>(4);
+  const [eatenPortionCount, setEatenPortionCount] = useState<number>(1);
+  const [customPortionText, setCustomPortionText] = useState<string>('');
   const [recordMode, setRecordMode] = useState<'single_dish' | 'separate_items'>('single_dish');
 
   // 各食材・調味料の今回実測量テキストとON/OFF状態
@@ -98,6 +109,14 @@ export default function RecipeDetailModal({
       setMealType(recipe.meal_type || getDefaultMealType());
       setMealTime(recipe.meal_time || getCurrentTimeStr());
       setPortionRatio(1.0);
+      setShowPortionBuilder(false);
+      const defaultSplit =
+        recipe.servings && recipe.servings > 1
+          ? Math.max(2, Math.min(12, Math.round(recipe.servings)))
+          : 4;
+      setSplitTotalCount(defaultSplit);
+      setEatenPortionCount(1);
+      setCustomPortionText('');
       setRecordMode('single_dish');
 
       const nextAmounts: Record<number, string> = {};
@@ -150,6 +169,37 @@ export default function RecipeDetailModal({
     setAmountTexts(nextAmounts);
     setIncludedMap(nextIncluded);
     setPortionRatio(1.0);
+    setCustomPortionText('');
+  };
+
+  const handleSelectPortionRatio = (nextRatio: number, labelHint?: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setPortionRatio(nextRatio);
+    setCustomPortionText(labelHint ?? '');
+  };
+
+  const handleSelectSplitTotal = (total: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const nextEaten = Math.min(eatenPortionCount, total);
+    setSplitTotalCount(total);
+    setEatenPortionCount(nextEaten);
+    setPortionRatio(nextEaten / total);
+    setCustomPortionText(`${nextEaten}/${total}`);
+  };
+
+  const handleSelectEatenCount = (count: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setEatenPortionCount(count);
+    setPortionRatio(count / splitTotalCount);
+    setCustomPortionText(`${count}/${splitTotalCount}`);
+  };
+
+  const handleCustomPortionChange = (txt: string) => {
+    setCustomPortionText(txt);
+    const parsed = parsePortionInput(txt);
+    if (parsed !== null) {
+      setPortionRatio(parsed);
+    }
   };
 
   const handleToggleItem = (itemId: number) => {
@@ -403,12 +453,202 @@ export default function RecipeDetailModal({
 
           {activeTab === 'adjust' ? (
             <>
+              {/* 常時表示のライブ記録サマリーバー */}
+              <View style={styles.liveSummaryBar}>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.liveSummaryTitleRow}>
+                    <Text style={styles.liveSummaryLabel}>📊 記録予定</Text>
+                    <View style={styles.livePortionBadge}>
+                      <Text style={styles.livePortionBadgeText}>
+                        {Math.abs(portionRatio - 1) <= 0.001
+                          ? '全量 (1x)'
+                          : `${formatPortionLabel(portionRatio)} (${Math.round(portionRatio * 100)}%)`}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.liveSummaryPfc} numberOfLines={1}>
+                    P: {totals.protein}g / F: {totals.fat}g / C: {totals.carbs}g / 塩: {totals.sodium}g
+                  </Text>
+                </View>
+                <Text style={styles.liveSummaryCal}>{totals.calories} kcal</Text>
+              </View>
+
               <ScrollView
                 style={styles.scrollBody}
                 contentContainerStyle={styles.scrollContent}
                 keyboardShouldPersistTaps="handled"
               >
-                {/* 食事区分・時間 */}
+                {/* 食べた割合（まとめ作り・取り分け） */}
+                <View style={styles.sectionBlock}>
+                  <View style={styles.labelRow}>
+                    <Text style={[styles.sectionLabel, { marginBottom: 0 }]}>
+                      🥣 食べた割合（まとめ作り・取り分け）
+                    </Text>
+                    <TouchableOpacity onPress={handleResetToBase}>
+                      <Text style={styles.resetLinkText}>↺ リセット</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* レシピの基本分量（N食分）が複数人前の場合のクイック案内 */}
+                  {Boolean(recipe.servings && recipe.servings > 1) && (
+                    <View style={styles.servingsGuideBox}>
+                      <Text style={styles.servingsGuideText}>
+                        🍽 全量 {formatAmount(recipe.servings!)}食分（人前）設定のレシピ
+                      </Text>
+                      <View style={styles.servingsQuickRow}>
+                        {[1, ...(recipe.servings! >= 3 ? [2] : [])].map((count) => {
+                          const targetRatio = count / recipe.servings!;
+                          const active = Math.abs(portionRatio - targetRatio) <= 0.004;
+                          return (
+                            <TouchableOpacity
+                              key={`srv-${count}`}
+                              style={[styles.servingsQuickBtn, active && styles.servingsQuickBtnActive]}
+                              onPress={() =>
+                                handleSelectPortionRatio(
+                                  targetRatio,
+                                  `${count}/${formatAmount(recipe.servings!)}`
+                                )
+                              }
+                            >
+                              <Text
+                                style={[
+                                  styles.servingsQuickBtnText,
+                                  active && styles.servingsQuickBtnTextActive,
+                                ]}
+                              >
+                                {count}食分 ({formatPortionLabel(targetRatio)})
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.portionRow}>
+                    {PORTION_OPTIONS.map((opt) => {
+                      const active = Math.abs(portionRatio - opt.value) <= 0.004;
+                      return (
+                        <TouchableOpacity
+                          key={opt.label}
+                          style={[styles.portionChip, active && styles.portionChipActive]}
+                          onPress={() => handleSelectPortionRatio(opt.value)}
+                        >
+                          <Text
+                            style={[styles.portionChipText, active && styles.portionChipTextActive]}
+                          >
+                            {opt.label}
+                          </Text>
+                          {Boolean(opt.sub) && (
+                            <Text
+                              style={[
+                                styles.portionChipSub,
+                                active && styles.portionChipSubActive,
+                              ]}
+                            >
+                              {opt.sub}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {/* N等分・自由入力トグル */}
+                  <TouchableOpacity
+                    style={styles.builderToggleBtn}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      setShowPortionBuilder((prev) => !prev);
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons
+                      name={showPortionBuilder ? 'chevron-up' : 'calculator-outline'}
+                      size={15}
+                      color="#38bdf8"
+                    />
+                    <Text style={styles.builderToggleText}>
+                      {showPortionBuilder
+                        ? '等分・自由入力を閉じる'
+                        : '何等分したか・分数で細かく指定（1/5, 2/3, 30% など）'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {showPortionBuilder && (
+                    <View style={styles.portionBuilderBox}>
+                      <Text style={styles.builderSubLabel}>1. 全体を何食分（何等分）に分けた？</Text>
+                      <View style={styles.builderChipRow}>
+                        {SPLIT_COUNTS.map((n) => {
+                          const active = splitTotalCount === n;
+                          return (
+                            <TouchableOpacity
+                              key={`split-${n}`}
+                              style={[styles.builderChip, active && styles.builderChipActive]}
+                              onPress={() => handleSelectSplitTotal(n)}
+                            >
+                              <Text
+                                style={[
+                                  styles.builderChipText,
+                                  active && styles.builderChipTextActive,
+                                ]}
+                              >
+                                {n}等分
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <Text style={[styles.builderSubLabel, { marginTop: 10 }]}>
+                        2. そのうち何食分食べた？
+                      </Text>
+                      <View style={styles.builderChipRow}>
+                        {Array.from({ length: Math.min(splitTotalCount, 6) }, (_, i) => i + 1).map(
+                          (cnt) => {
+                            const targetRatio = cnt / splitTotalCount;
+                            const active = Math.abs(portionRatio - targetRatio) <= 0.004;
+                            return (
+                              <TouchableOpacity
+                                key={`eat-${cnt}`}
+                                style={[styles.builderChip, active && styles.builderChipActive]}
+                                onPress={() => handleSelectEatenCount(cnt)}
+                              >
+                                <Text
+                                  style={[
+                                    styles.builderChipText,
+                                    active && styles.builderChipTextActive,
+                                  ]}
+                                >
+                                  {cnt}食分 ({cnt}/{splitTotalCount})
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          }
+                        )}
+                      </View>
+
+                      <Text style={[styles.builderSubLabel, { marginTop: 10 }]}>
+                        3. 直接入力（分数・%・倍率）
+                      </Text>
+                      <View style={styles.customPortionRow}>
+                        <TextInput
+                          style={styles.customPortionInput}
+                          value={customPortionText}
+                          onChangeText={handleCustomPortionChange}
+                          placeholder="例: 1/4, 2/5, 30%, 0.4"
+                          placeholderTextColor={colors.textMuted}
+                          autoCapitalize="none"
+                        />
+                        <Text style={styles.customPortionPreview}>
+                          → {formatPortionLabel(portionRatio)} ({Math.round(portionRatio * 100)}%)
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
+
+                {/* 食事区分 */}
                 <View style={styles.sectionBlock}>
                   <Text style={styles.sectionLabel}>🍽️ 食事区分</Text>
                   <View style={styles.mealTypeRow}>
@@ -427,42 +667,6 @@ export default function RecipeDetailModal({
                             style={[styles.mealTypeBtnText, active && styles.mealTypeBtnTextActive]}
                           >
                             {t.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>⏰ 記録時間</Text>
-                  <TimeWheelPicker value={mealTime} onChange={setMealTime} />
-                </View>
-
-                {/* 食べた割合（取り分け比率） */}
-                <View style={styles.sectionBlock}>
-                  <View style={styles.labelRow}>
-                    <Text style={styles.sectionLabel}>🥣 食べた割合（取り分け）</Text>
-                    <TouchableOpacity onPress={handleResetToBase}>
-                      <Text style={styles.resetLinkText}>↺ 基準量にリセット</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.portionRow}>
-                    {PORTION_OPTIONS.map((opt) => {
-                      const active = Math.abs(portionRatio - opt.value) < 0.01;
-                      return (
-                        <TouchableOpacity
-                          key={opt.label}
-                          style={[styles.portionChip, active && styles.portionChipActive]}
-                          onPress={() => {
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                            setPortionRatio(opt.value);
-                          }}
-                        >
-                          <Text
-                            style={[styles.portionChipText, active && styles.portionChipTextActive]}
-                          >
-                            {opt.label}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -533,14 +737,28 @@ export default function RecipeDetailModal({
                   </View>
                 </View>
 
+                {/* 記録時間 */}
+                <View style={styles.sectionBlock}>
+                  <Text style={styles.sectionLabel}>⏰ 記録時間</Text>
+                  <TimeWheelPicker value={mealTime} onChange={setMealTime} />
+                </View>
+
                 {/* 合計栄養サマリー */}
                 <View style={styles.summaryBox}>
                   <View style={styles.summaryHeader}>
                     <Text style={styles.summaryTitle}>
-                      📊 記録合計{portionRatio !== 1 ? ` (×${formatAmount(portionRatio)} 取り分け)` : ''}
+                      📊 記録合計
+                      {Math.abs(portionRatio - 1) > 0.001
+                        ? ` (${formatPortionLabel(portionRatio)} 取り分け)`
+                        : ''}
                     </Text>
                     <Text style={styles.summaryCal}>{totals.calories} kcal</Text>
                   </View>
+                  {recordMode === 'single_dish' && (
+                    <Text style={styles.summaryDishPreview} numberOfLines={1}>
+                      記録名: {buildRecipeDishName(recipe.name, portionRatio)}
+                    </Text>
+                  )}
                   <View style={styles.summaryPfcRow}>
                     <Text style={styles.summaryPfcItem}>
                       P: <Text style={styles.pfcVal}>{totals.protein}g</Text>
@@ -579,7 +797,7 @@ export default function RecipeDetailModal({
                 >
                   <Ionicons name="checkmark-circle" size={18} color="#ffffff" style={{ marginRight: 6 }} />
                   <Text style={styles.applyBtnText}>
-                    {isApplying ? '記録中...' : `${selectedDate} に記録する`}
+                    {isApplying ? '記録中...' : `記録する (${totals.calories} kcal)`}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -929,16 +1147,104 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       color: '#f59e0b',
       fontWeight: 'bold',
     },
+    liveSummaryBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      backgroundColor: '#f59e0b14',
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      gap: 10,
+    },
+    liveSummaryTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 2,
+    },
+    liveSummaryLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#f59e0b',
+    },
+    livePortionBadge: {
+      backgroundColor: '#0284c726',
+      borderColor: '#38bdf8',
+      borderWidth: 1,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+    },
+    livePortionBadgeText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: '#38bdf8',
+    },
+    liveSummaryPfc: {
+      fontSize: 12,
+      color: colors.textMuted,
+      fontWeight: '600',
+    },
+    liveSummaryCal: {
+      fontSize: 18,
+      fontWeight: 'bold',
+      color: '#f59e0b',
+    },
+    servingsGuideBox: {
+      backgroundColor: colors.background,
+      borderRadius: 10,
+      padding: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 8,
+      gap: 8,
+    },
+    servingsGuideText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.textMuted,
+    },
+    servingsQuickRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    servingsQuickBtn: {
+      minHeight: 34,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: '#f59e0b66',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    servingsQuickBtnActive: {
+      backgroundColor: '#f59e0b22',
+      borderColor: '#f59e0b',
+    },
+    servingsQuickBtnText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#f59e0b',
+    },
+    servingsQuickBtnTextActive: {
+      color: '#fbbf24',
+    },
     portionRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: 6,
     },
     portionChip: {
-      minHeight: 36,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
-      borderRadius: 8,
+      minHeight: 42,
+      minWidth: 58,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 10,
       backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
@@ -950,13 +1256,97 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       borderColor: '#38bdf8',
     },
     portionChipText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    portionChipTextActive: {
+      color: '#38bdf8',
+    },
+    portionChipSub: {
+      fontSize: 10,
+      color: colors.textMuted,
+      marginTop: 1,
+    },
+    portionChipSubActive: {
+      color: '#7dd3fc',
+    },
+    builderToggleBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 8,
+      paddingVertical: 6,
+    },
+    builderToggleText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: '#38bdf8',
+    },
+    portionBuilderBox: {
+      marginTop: 6,
+      backgroundColor: colors.background,
+      borderRadius: 12,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    builderSubLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.textMuted,
+      marginBottom: 6,
+    },
+    builderChipRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    builderChip: {
+      minHeight: 34,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    builderChipActive: {
+      backgroundColor: '#0284c722',
+      borderColor: '#38bdf8',
+    },
+    builderChipText: {
       fontSize: 12,
       fontWeight: '600',
       color: colors.textMuted,
     },
-    portionChipTextActive: {
+    builderChipTextActive: {
       color: '#38bdf8',
       fontWeight: 'bold',
+    },
+    customPortionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    customPortionInput: {
+      flex: 1,
+      minHeight: 40,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    customPortionPreview: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#38bdf8',
     },
     cardsColumn: {
       gap: 8,
@@ -1122,6 +1512,12 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      marginBottom: 6,
+    },
+    summaryDishPreview: {
+      fontSize: 12,
+      color: colors.text,
+      fontWeight: '600',
       marginBottom: 6,
     },
     summaryTitle: {

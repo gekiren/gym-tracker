@@ -11,6 +11,7 @@ import {
 } from '../types';
 import {
   AdjustedRecipeItem,
+  buildRecipeDishName,
   buildRecipeMealMemo,
   calculateItemNutrition,
   calculateRecipeTotals,
@@ -703,6 +704,7 @@ export const applyRecipePresetToDate = async (
 
   if (recordMode === 'single_dish') {
     const totals = calculateRecipeTotals(activeEntries, portionRatio);
+    const dishName = buildRecipeDishName(preset.name, portionRatio);
     const memoText = buildRecipeMealMemo(
       activeEntries.map((entry) => ({
         name: entry.item.name,
@@ -723,7 +725,7 @@ export const applyRecipePresetToDate = async (
           date,
           finalMealType,
           finalMealTime,
-          preset.name,
+          dishName,
           totals.calories,
           totals.protein,
           totals.fat,

@@ -622,7 +622,7 @@ export default function ManageRecipesModal({
               {/* 人前 & 調理時間 */}
               <View style={styles.twoColRow}>
                 <View style={[styles.fieldGroup, { flex: 1 }]}>
-                  <Text style={styles.fieldLabel}>基本分量（人前）</Text>
+                  <Text style={styles.fieldLabel}>基本分量（何食分・人前）</Text>
                   <TextInput
                     style={styles.textInput}
                     value={formServings}
@@ -631,6 +631,30 @@ export default function ManageRecipesModal({
                     placeholder="1"
                     placeholderTextColor={colors.textMuted}
                   />
+                  <View style={styles.servingsPresetRow}>
+                    {[1, 2, 3, 4, 5, 6].map((n) => {
+                      const active = Math.abs(normalizeNumericInput(formServings) - n) < 0.01;
+                      return (
+                        <TouchableOpacity
+                          key={`srv-preset-${n}`}
+                          style={[styles.servingsPresetChip, active && styles.servingsPresetChipActive]}
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                            setFormServings(String(n));
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.servingsPresetChipText,
+                              active && styles.servingsPresetChipTextActive,
+                            ]}
+                          >
+                            {n}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
                 <View style={[styles.fieldGroup, { flex: 1 }]}>
                   <Text style={styles.fieldLabel}>調理時間目安（分）</Text>
@@ -664,7 +688,12 @@ export default function ManageRecipesModal({
                     🥗 食材・🧂 調味料 ({formItems.length}品)
                   </Text>
                   <Text style={styles.sectionTotalsText}>
-                    基準計 {formTotals.calories} kcal (P:{formTotals.protein} F:{formTotals.fat} C:{formTotals.carbs})
+                    {normalizeNumericInput(formServings) > 1
+                      ? `全量 ${formTotals.calories} kcal（1食約 ${Math.round(
+                          formTotals.calories / normalizeNumericInput(formServings)
+                        )} kcal）`
+                      : `基準計 ${formTotals.calories} kcal`}{' '}
+                    (P:{formTotals.protein} F:{formTotals.fat} C:{formTotals.carbs})
                   </Text>
                 </View>
 
@@ -932,6 +961,13 @@ export default function ManageRecipesModal({
                                 </Text>
                               </View>
                             )}
+                            {Boolean(recipe.servings && recipe.servings > 1) && (
+                              <View style={styles.servingsBadge}>
+                                <Text style={styles.servingsBadgeText}>
+                                  🍽 {formatAmount(recipe.servings!)}食分
+                                </Text>
+                              </View>
+                            )}
                             <View style={styles.stepsBadge}>
                               <Text style={styles.stepsBadgeText}>📖 {stepCount}工程</Text>
                             </View>
@@ -980,7 +1016,13 @@ export default function ManageRecipesModal({
                       </View>
 
                       <View style={styles.recipeCardFooter}>
-                        <Text style={styles.recipeTotalCal}>基準 {totals.calories} kcal</Text>
+                        <Text style={styles.recipeTotalCal}>
+                          {recipe.servings && recipe.servings > 1
+                            ? `全量 ${totals.calories} kcal（1食約 ${Math.round(
+                                totals.calories / recipe.servings
+                              )} kcal）`
+                            : `基準 ${totals.calories} kcal`}
+                        </Text>
                         <View style={styles.cardActions}>
                           <TouchableOpacity
                             style={styles.actionBtn}
@@ -1562,6 +1604,47 @@ const createStyles = (colors: ReturnType<typeof useAppTheme>['colors']) =>
     stepsBadgeText: {
       color: '#ffffff',
       fontSize: 11,
+      fontWeight: 'bold',
+    },
+    servingsBadge: {
+      backgroundColor: '#047857',
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4,
+    },
+    servingsBadgeText: {
+      color: '#ffffff',
+      fontSize: 11,
+      fontWeight: 'bold',
+    },
+    servingsPresetRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 4,
+      marginTop: 6,
+    },
+    servingsPresetChip: {
+      minWidth: 28,
+      minHeight: 28,
+      paddingHorizontal: 7,
+      borderRadius: 6,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    servingsPresetChipActive: {
+      backgroundColor: '#f59e0b22',
+      borderColor: '#f59e0b',
+    },
+    servingsPresetChipText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.textMuted,
+    },
+    servingsPresetChipTextActive: {
+      color: '#f59e0b',
       fontWeight: 'bold',
     },
     recipeName: {

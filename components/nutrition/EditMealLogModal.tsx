@@ -20,6 +20,18 @@ import { useNutritionStore } from '../../src/store/nutritionStore';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import TimeWheelPicker from './TimeWheelPicker';
+import { formatPortionLabel, parsePortionInput } from '../../src/utils/recipeUtils';
+
+const EDIT_PORTION_PRESETS = [
+  { value: 0.25, label: '1/4' },
+  { value: 1 / 3, label: '1/3' },
+  { value: 0.5, label: '1/2' },
+  { value: 0.7, label: '0.7倍' },
+  { value: 1.0, label: '1倍' },
+  { value: 1.2, label: '1.2倍' },
+  { value: 1.5, label: '1.5倍' },
+  { value: 2.0, label: '2倍' },
+] as const;
 
 const MEAL_TYPES = [
   { key: 'breakfast', label: '🌅 朝食' },
@@ -158,15 +170,12 @@ export default function EditMealLogModal({ visible, log, onClose, onSave }: Prop
   };
 
   const handleApplyCustomMultiplier = () => {
-    const normalized = customMultiplierText.replace(/[０-９．]/g, (s) =>
-      String.fromCharCode(s.charCodeAt(0) - 0xfee0)
-    );
-    const parsed = parseFloat(normalized);
-    if (isNaN(parsed) || parsed <= 0) {
-      Alert.alert('入力エラー', '正しい倍率（0より大きい数値）を入力してください。');
+    const parsed = parsePortionInput(customMultiplierText);
+    if (parsed === null) {
+      Alert.alert('入力エラー', '正しい割合や倍率（例: 1/4, 0.5, 1.3, 25%）を入力してください。');
       return;
     }
-    const rounded = parseFloat(parsed.toFixed(2));
+    const rounded = parseFloat(parsed.toFixed(4));
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setMultiplier(rounded);
     setShowCustomMultiplierInput(false);
@@ -315,44 +324,51 @@ export default function EditMealLogModal({ visible, log, onClose, onSave }: Prop
 
             {/* 倍率調整 */}
             <View style={styles.portionBox}>
-              <Text style={styles.portionLabel}>食べた量の倍率: {multiplier}倍</Text>
+              <Text style={styles.portionLabel}>
+                食べた量の倍率: {Math.abs(multiplier - 1) <= 0.001 ? '1倍' : formatPortionLabel(multiplier)}
+              </Text>
               <View style={styles.presetRow}>
-                {[0.5, 0.7, 1.0, 1.2, 1.5, 2.0].map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    style={[
-                      styles.presetBtn,
-                      multiplier === m && !showCustomMultiplierInput && styles.presetBtnActive,
-                    ]}
-                    onPress={() => handleMultiplierChange(m)}
-                  >
-                    <Text
-                      style={[
-                        styles.presetBtnText,
-                        multiplier === m && !showCustomMultiplierInput && styles.presetBtnTextActive,
-                      ]}
+                {EDIT_PORTION_PRESETS.map((opt) => {
+                  const isActive = Math.abs(multiplier - opt.value) <= 0.004 && !showCustomMultiplierInput;
+                  return (
+                    <TouchableOpacity
+                      key={opt.label}
+                      style={[styles.presetBtn, isActive && styles.presetBtnActive]}
+                      onPress={() => handleMultiplierChange(opt.value)}
                     >
-                      {m}倍
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text style={[styles.presetBtnText, isActive && styles.presetBtnTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
                 <TouchableOpacity
                   style={[
                     styles.presetBtn,
-                    (showCustomMultiplierInput || (![0.5, 0.7, 1.0, 1.2, 1.5, 2.0].includes(multiplier))) && styles.presetBtnActive,
+                    (showCustomMultiplierInput ||
+                      !EDIT_PORTION_PRESETS.some((p) => Math.abs(multiplier - p.value) <= 0.004)) &&
+                      styles.presetBtnActive,
                   ]}
                   onPress={() => {
-                    setCustomMultiplierText(String(multiplier));
+                    setCustomMultiplierText(
+                      Math.abs(multiplier - 1) <= 0.001 ? '1' : formatPortionLabel(multiplier).replace('×', '')
+                    );
                     setShowCustomMultiplierInput(!showCustomMultiplierInput);
                   }}
                 >
                   <Text
                     style={[
                       styles.presetBtnText,
-                      (showCustomMultiplierInput || (![0.5, 0.7, 1.0, 1.2, 1.5, 2.0].includes(multiplier))) && styles.presetBtnTextActive,
+                      (showCustomMultiplierInput ||
+                        !EDIT_PORTION_PRESETS.some((p) => Math.abs(multiplier - p.value) <= 0.004)) &&
+                        styles.presetBtnTextActive,
                     ]}
                   >
-                    ✏️ 自分で入力{!showCustomMultiplierInput && ![0.5, 0.7, 1.0, 1.2, 1.5, 2.0].includes(multiplier) ? ` (${multiplier}倍)` : ''}
+                    ✏️ 自分で入力
+                    {!showCustomMultiplierInput &&
+                    !EDIT_PORTION_PRESETS.some((p) => Math.abs(multiplier - p.value) <= 0.004)
+                      ? ` (${formatPortionLabel(multiplier)})`
+                      : ''}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -363,11 +379,11 @@ export default function EditMealLogModal({ visible, log, onClose, onSave }: Prop
                     style={styles.customInput}
                     value={customMultiplierText}
                     onChangeText={setCustomMultiplierText}
-                    keyboardType="decimal-pad"
-                    placeholder="例: 1.3"
+                    placeholder="例: 1/5, 0.4, 25%"
                     placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
                   />
-                  <Text style={styles.customInputUnit}>倍</Text>
+                  <Text style={styles.customInputUnit}>割合/倍</Text>
                   <TouchableOpacity style={styles.customApplyBtn} onPress={handleApplyCustomMultiplier}>
                     <Text style={styles.customApplyBtnText}>適用</Text>
                   </TouchableOpacity>
