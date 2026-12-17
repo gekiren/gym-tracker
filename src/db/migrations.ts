@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-export const DATABASE_VERSION = 18;
+export const DATABASE_VERSION = 19;
 
 export interface Migration {
   version: number;
@@ -349,6 +349,16 @@ export const MIGRATIONS: Migration[] = [
       await safeAddColumn(db, 'meal_preset_items', 'item_category', "TEXT DEFAULT 'ingredient'");
       await safeAddColumn(db, 'meal_preset_items', 'base_amount', 'REAL DEFAULT 1');
       await safeAddColumn(db, 'meal_preset_items', 'unit', "TEXT DEFAULT '人前'");
+    },
+  },
+  {
+    version: 19,
+    up: async (db) => {
+      // マイルーティンとワークアウト履歴の紐付け用カラム・インデックス追加
+      await safeAddColumn(db, 'workouts', 'routine_id', 'INTEGER');
+      await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS idx_workouts_routine_start ON workouts(routine_id, start_time DESC);
+      `);
     },
   },
 ];

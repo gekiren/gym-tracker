@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../src/theme';
 import { ShareCardView } from '../components/active-workout/ShareCardView';
 import { AchievementsSection } from '../components/workout-completion/AchievementsSection';
+import { RoutineComparisonCard } from '../components/workout-completion/RoutineComparisonCard';
 import { WorkoutDetailsList } from '../components/workout-completion/WorkoutDetailsList';
 import { WorkoutCompletionModals } from '../components/workout-completion/WorkoutCompletionModals';
 import { CompletionHeader } from '../components/workout-completion/CompletionHeader';
@@ -39,7 +40,7 @@ export default function WorkoutCompletionScreen() {
     return null;
   }
 
-  const { workout, achievements } = completionData;
+  const { workout, achievements, routineComparison } = completionData;
   const durationMin =
     workout.end_time && workout.start_time
       ? Math.max(1, Math.round((new Date(workout.end_time).getTime() - new Date(workout.start_time).getTime()) / 60000))
@@ -80,6 +81,15 @@ export default function WorkoutCompletionScreen() {
           settings={settings}
           t={t}
         />
+
+        {/* Previous Same-Routine Comparison */}
+        {routineComparison && (
+          <RoutineComparisonCard
+            comparison={routineComparison}
+            weightUnit={settings.weightUnit}
+            t={t}
+          />
+        )}
 
         {/* Workout Details (Read-only list) */}
         <WorkoutDetailsList workout={workout} settings={settings} t={t} />

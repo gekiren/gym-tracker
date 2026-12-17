@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Alert, AppState, BackHandler, Platform, Keyboard } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { computeCalories, computeAchievements, computeStreaks, computeWeeklyWork
 import { writeWorkoutToHealthConnect } from '../services/health/healthWriter';
 import { isTreadmillExercise, resolvePlateCalcTargetSet, type PlateCalcExerciseCandidate } from '../utils/exerciseUtils';
 import { useHeartRateStore } from '../store/heartRateStore';
+import { computeRoutineComparison } from '../utils/routineComparison';
 
 export interface StanceModalTarget {
   type: 'set';
@@ -23,6 +24,8 @@ export function useActiveWorkout() {
 
   // Workout Store States & Actions
   const title = useWorkoutStore(state => state.title);
+  const routineId = useWorkoutStore(state => state.routineId);
+  const previousRoutineWorkout = useWorkoutStore(state => state.previousRoutineWorkout);
   const startTime = useWorkoutStore(state => state.startTime);
   const workoutNotes = useWorkoutStore(state => state.workoutNotes);
   const exercises = useWorkoutStore(state => state.exercises);
@@ -48,6 +51,15 @@ export function useActiveWorkout() {
   const [expandedExerciseNotes, setExpandedExerciseNotes] = useState<Record<string, boolean>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const routineComparison = useMemo(
+    () =>
+      computeRoutineComparison(exercises, previousRoutineWorkout, {
+        bodyWeight: settings.bodyWeight ?? null,
+        warmupEnabled: !!settings.warmupEnabled,
+      }),
+    [exercises, previousRoutineWorkout, settings.bodyWeight, settings.warmupEnabled]
+  );
 
   // Plate Calculator State
   const [plateCalcVisible, setPlateCalcVisible] = useState(false);
@@ -265,7 +277,9 @@ export function useActiveWorkout() {
         completedExercises,
         roundedCalories,
         avgHeartRate,
-        maxHeartRate
+        maxHeartRate,
+        null,
+        routineId
       );
 
       // Health Connect 自動書き込み（非同期・非ブロッキング）
@@ -285,6 +299,16 @@ export function useActiveWorkout() {
         isTreadmillOnly,
       }).catch((hcErr) => {
         console.warn('[HealthConnect] Auto workout write failed:', hcErr);
+      });
+
+      const finalDurationMinutes =
+        savedStartTime && et
+          ? Math.max(1, Math.round((new Date(et).getTime() - new Date(savedStartTime).getTime()) / 60000))
+          : null;
+      const finalRoutineComparison = computeRoutineComparison(completedExercises, previousRoutineWorkout, {
+        bodyWeight: settings.bodyWeight ?? null,
+        warmupEnabled: !!settings.warmupEnabled,
+        currentDurationMinutes: finalDurationMinutes,
       });
 
       // Set store state for completed screen
@@ -309,6 +333,7 @@ export function useActiveWorkout() {
           updated1RMs,
           updatedVolumes,
         },
+        routineComparison: finalRoutineComparison,
       });
 
       useHeartRateStore.getState().resetSessionAndDisconnect().catch(() => {});
@@ -319,7 +344,7 @@ export function useActiveWorkout() {
       Alert.alert(t('ui.common.error') || 'Error', 'Failed to save workout.');
       setIsSaving(false);
     }
-  }, [isSaving, exercises, settings.bodyWeight, settings.weightUnit, title, startTime, workoutNotes, endWorkout, t]);
+  }, [isSaving, exercises, settings.bodyWeight, settings.weightUnit, settings.warmupEnabled, title, routineId, previousRoutineWorkout, startTime, workoutNotes, endWorkout, t]);
 
   const handleAddExercise = useCallback(() => {
     router.push('/select-exercise');
@@ -383,6 +408,9 @@ export function useActiveWorkout() {
   return {
     t,
     title,
+    routineId,
+    previousRoutineWorkout,
+    routineComparison,
     startTime,
     workoutNotes,
     exercises,

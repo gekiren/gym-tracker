@@ -24,6 +24,9 @@ import { MusicPlaylistModal } from '../components/active-workout/MusicPlaylistMo
 import { useHeartRateStore } from '../src/store/heartRateStore';
 import { useMusicSyncStore } from '../src/store/musicSyncStore';
 import { addMusicPlaybackStateListener } from '../modules/music-player-bridge';
+import { RoutineComparisonBanner } from '../components/active-workout/RoutineComparisonBanner';
+import { RoutineComparisonModal } from '../components/active-workout/RoutineComparisonModal';
+import { formatRoutineShortDate } from '../src/utils/routineComparison';
 
 function KeepAwakeController() {
   useKeepAwake();
@@ -34,6 +37,7 @@ export default function ActiveWorkoutScreen() {
   const { colors } = useAppTheme();
   const {
     t,
+    routineComparison,
     startTime,
     workoutNotes,
     exercises,
@@ -87,7 +91,11 @@ export default function ActiveWorkoutScreen() {
   const safeBottomOffset = isAndroid ? (insets.bottom === 0 ? 48 : insets.bottom) : insets.bottom;
   const [hrModalVisible, setHrModalVisible] = useState(false);
   const [musicModalVisible, setMusicModalVisible] = useState(false);
+  const [routineComparisonModalVisible, setRoutineComparisonModalVisible] = useState(false);
   const autoConnectAttemptedRef = useRef(false);
+  const previousRoutineDate = routineComparison
+    ? formatRoutineShortDate(routineComparison.previousStartTime)
+    : '';
 
   useEffect(() => {
     useHeartRateStore.getState().loadSavedDevice();
@@ -128,6 +136,10 @@ export default function ActiveWorkoutScreen() {
     },
     [setStanceModalTarget, setStanceModalVisible]
   );
+
+  const handleOpenRoutineComparison = useCallback(() => {
+    setRoutineComparisonModalVisible(true);
+  }, []);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -209,28 +221,44 @@ export default function ActiveWorkoutScreen() {
             </TouchableOpacity>
           )}
 
-          {exercises.map(ex => (
-            <ActiveExerciseCard
-              key={ex.id}
-              ex={ex}
+          {routineComparison && (
+            <RoutineComparisonBanner
+              comparison={routineComparison}
+              weightUnit={settings.weightUnit}
+              onPressDetails={handleOpenRoutineComparison}
               t={t}
-              settings={settings}
-              startTime={startTime}
-              expandedNotes={!!expandedExerciseNotes[ex.id]}
-              onToggleNotes={toggleExpandedExerciseNote}
-              onUpdateNotes={updateExerciseNotes}
-              onDeleteExercise={handleDeleteExercise}
-              onOpenStanceModal={handleOpenStanceModal}
-              onAddSet={addSet}
-              onUpdateSet={updateSet}
-              onToggleSetComplete={toggleSetComplete}
-              onToggleSetWarmup={toggleSetWarmup}
-              onRemoveSet={removeSet}
-              onSetActiveSetForCalc={setActiveSetForCalc}
-              onOpenPlateCalc={handleOpenPlateCalcForExercise}
-              calculateRM={calculateRM}
             />
-          ))}
+          )}
+
+          {exercises.map(ex => {
+            const exComp =
+              routineComparison?.exerciseComparisons.find((c) => c.currentTempId === ex.id) ?? null;
+            return (
+              <ActiveExerciseCard
+                key={ex.id}
+                ex={ex}
+                t={t}
+                settings={settings}
+                startTime={startTime}
+                expandedNotes={!!expandedExerciseNotes[ex.id]}
+                exerciseComparison={exComp}
+                previousRoutineDate={previousRoutineDate}
+                onOpenRoutineComparison={routineComparison ? handleOpenRoutineComparison : undefined}
+                onToggleNotes={toggleExpandedExerciseNote}
+                onUpdateNotes={updateExerciseNotes}
+                onDeleteExercise={handleDeleteExercise}
+                onOpenStanceModal={handleOpenStanceModal}
+                onAddSet={addSet}
+                onUpdateSet={updateSet}
+                onToggleSetComplete={toggleSetComplete}
+                onToggleSetWarmup={toggleSetWarmup}
+                onRemoveSet={removeSet}
+                onSetActiveSetForCalc={setActiveSetForCalc}
+                onOpenPlateCalc={handleOpenPlateCalcForExercise}
+                calculateRM={calculateRM}
+              />
+            );
+          })}
 
           <GHTouchableOpacity
             style={[styles.addExerciseBtn, { borderColor: colors.primary }]}
@@ -316,6 +344,15 @@ export default function ActiveWorkoutScreen() {
           onClose={() => setMusicModalVisible(false)}
         />
       )}
+
+      {/* 前回マイルーティン詳細比較モーダル */}
+      <RoutineComparisonModal
+        visible={routineComparisonModalVisible}
+        comparison={routineComparison}
+        weightUnit={settings.weightUnit}
+        onClose={() => setRoutineComparisonModalVisible(false)}
+        t={t}
+      />
     </View>
   );
 }

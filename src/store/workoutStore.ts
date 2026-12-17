@@ -7,6 +7,7 @@ import { isTreadmillExercise } from '../utils/exerciseUtils';
 import { isAutoWarmupWeight, resolveWarmupThreshold } from '../utils/warmupUtils';
 import { WorkoutSet } from '../db/types';
 import { useSettingsStore, type AddSetStanceMode } from './settingsStore';
+import type { PreviousRoutineWorkout, RoutineComparisonSummary } from '../utils/routineComparison';
 
 const normalizeStance = (val?: string | null): string | null => {
   if (!val) return null;
@@ -80,6 +81,7 @@ export interface WorkoutCompletionData {
     exercises: ActiveExercise[];
   };
   achievements: WorkoutCompletionAchievement;
+  routineComparison?: RoutineComparisonSummary | null;
 }
 
 interface WorkoutState {
@@ -87,9 +89,15 @@ interface WorkoutState {
   isWorkoutStarted: boolean;
   startTime: string | null;
   title: string | null;
+  routineId: number | null;
+  previousRoutineWorkout: PreviousRoutineWorkout | null;
   workoutNotes: string;
   exercises: ActiveExercise[];
-  startWorkout: (title: string) => void;
+  startWorkout: (
+    title: string,
+    routineId?: number | null,
+    previousRoutineWorkout?: PreviousRoutineWorkout | null
+  ) => void;
   beginWorkoutTimer: () => void;
   updateWorkoutNotes: (notes: string) => void;
   updateExerciseNotes: (exerciseId: string, notes: string) => void;
@@ -135,6 +143,8 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   isWorkoutStarted: false,
   startTime: null,
   title: null,
+  routineId: null,
+  previousRoutineWorkout: null,
   workoutNotes: '',
   exercises: [],
   lastWorkoutCompletion: null,
@@ -147,13 +157,15 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   shouldShowPaywall: false,
   setShouldShowPaywall: (shouldShowPaywall) => set({ shouldShowPaywall }),
 
-  startWorkout: (title) => {
+  startWorkout: (title, routineId = null, previousRoutineWorkout = null) => {
     cancelRestTimer();
     set({
       isActive: true,
       isWorkoutStarted: false,
       startTime: null,
       title,
+      routineId,
+      previousRoutineWorkout,
       workoutNotes: '',
       exercises: [],
       lastRestFinishedAt: null,
@@ -211,6 +223,8 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
       isActive: false,
       startTime: null,
       title: null,
+      routineId: null,
+      previousRoutineWorkout: null,
       workoutNotes: '',
       exercises: [],
       lastRestFinishedAt: null,
@@ -632,6 +646,8 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
       isWorkoutStarted: false,
       startTime: null,
       title: null,
+      routineId: null,
+      previousRoutineWorkout: null,
       workoutNotes: '',
       exercises: [],
       lastRestFinishedAt: null,

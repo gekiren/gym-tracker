@@ -12,6 +12,7 @@ import { WorkoutExercise, WorkoutRow, WorkoutExerciseRow, WorkoutSetRow, Workout
 import { isTreadmillExercise } from '../../utils/exerciseUtils';
 import { calculateEffective1RM, calculateRM, calculateWorkoutPRStats, RawWorkoutSetRow, roundVolume, WorkoutPRStat } from '../../utils/workoutStats';
 import { calculateSingleSet1RM, normalizeStanceKey } from '../../utils/oneRmUtils';
+import { PreviousRoutineExercise, PreviousRoutineWorkout } from '../../utils/routineComparison';
 
 export const saveWorkout = async (
   title: string,
@@ -22,7 +23,8 @@ export const saveWorkout = async (
   calories: number | null = null,
   avgHeartRate: number | null = null,
   maxHeartRate: number | null = null,
-  caloriesBurned: number | null = null
+  caloriesBurned: number | null = null,
+  routineId: number | null = null
 ): Promise<number> => {
   const conn = getDB();
   let workoutId = 0;
@@ -37,11 +39,12 @@ export const saveWorkout = async (
   const safeAvgHR = sanitizeNum(avgHeartRate);
   const safeMaxHR = sanitizeNum(maxHeartRate);
   const safeCalBurned = sanitizeNum(caloriesBurned ?? calories);
+  const safeRoutineId = typeof routineId === 'number' && Number.isFinite(routineId) ? routineId : null;
 
   await conn.withTransactionAsync(async () => {
     const wResult = await conn.runAsync(
-      'INSERT INTO workouts (title, start_time, end_time, notes, calories, avg_heart_rate, max_heart_rate, calories_burned) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, startTime, endTime, notes, safeCalories, safeAvgHR, safeMaxHR, safeCalBurned]
+      'INSERT INTO workouts (title, start_time, end_time, notes, calories, avg_heart_rate, max_heart_rate, calories_burned, routine_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, startTime, endTime, notes, safeCalories, safeAvgHR, safeMaxHR, safeCalBurned, safeRoutineId]
     );
     
     workoutId = wResult.lastInsertRowId;
@@ -1134,6 +1137,169 @@ export const getWorkoutPRStatsMap = async (): Promise<Record<number, WorkoutPRSt
   } catch (e) {
     console.warn('Failed to calculate Workout PR Stats Map:', e);
     return {};
+  }
+};
+
+/**
+ * 指定されたマイルーティンについて、前回の実施ワークアウト記録を取得する。
+ * 1) routine_id 一致で直近の完了ワークアウトを検索
+ * 2) 過去履歴互換のため、見つからない場合は routine_id IS NULL かつ title 一致でフォールバック検索
+ */
+export const getPreviousRoutineWorkout = async (
+  routineId: number,
+  routineTitle: string
+): Promise<PreviousRoutineWorkout | null> => {
+  try {
+    const conn = getDB();
+    let matchedBy: 'routine_id' | 'title' = 'routine_id';
+
+    let targetWorkout = await conn.getFirstAsync<{
+      id: number;
+      title: string;
+      start_time: string;
+      end_time: string | null;
+      notes: string | null;
+    }>(`
+      SELECT w.id, w.title, w.start_time, w.end_time, w.notes
+      FROM workouts w
+      WHERE w.routine_id = ?
+        AND EXISTS (
+          SELECT 1
+          FROM workout_exercises we
+          JOIN workout_sets ws ON ws.workout_exercise_id = we.id
+          WHERE we.workout_id = w.id
+            AND ws.is_completed = 1
+            AND COALESCE(ws.is_warmup, 0) = 0
+        )
+      ORDER BY w.start_time DESC, w.id DESC
+      LIMIT 1
+    `, [routineId]);
+
+    if (!targetWorkout && routineTitle && routineTitle.trim().length > 0) {
+      matchedBy = 'title';
+      targetWorkout = await conn.getFirstAsync<{
+        id: number;
+        title: string;
+        start_time: string;
+        end_time: string | null;
+        notes: string | null;
+      }>(`
+        SELECT w.id, w.title, w.start_time, w.end_time, w.notes
+        FROM workouts w
+        WHERE w.routine_id IS NULL
+          AND w.title = ?
+          AND EXISTS (
+            SELECT 1
+            FROM workout_exercises we
+            JOIN workout_sets ws ON ws.workout_exercise_id = we.id
+            WHERE we.workout_id = w.id
+              AND ws.is_completed = 1
+              AND COALESCE(ws.is_warmup, 0) = 0
+          )
+        ORDER BY w.start_time DESC, w.id DESC
+        LIMIT 1
+      `, [routineTitle.trim()]);
+    }
+
+    if (!targetWorkout) return null;
+
+    const exerciseRows = await conn.getAllAsync<{
+      workout_exercise_id: number;
+      exercise_id: number;
+      exercise_name: string;
+      equipment: string | null;
+      muscle_group: string | null;
+      notes: string | null;
+    }>(`
+      SELECT we.id as workout_exercise_id, we.exercise_id, e.name as exercise_name, e.equipment, e.muscle_group, we.notes
+      FROM workout_exercises we
+      JOIN exercises e ON we.exercise_id = e.id
+      WHERE we.workout_id = ?
+      ORDER BY we.sort_order ASC, we.id ASC
+    `, [targetWorkout.id]);
+
+    if (exerciseRows.length === 0) return null;
+
+    const weIds = exerciseRows.map(e => e.workout_exercise_id);
+    const placeholders = weIds.map(() => '?').join(',');
+    const setRows = await conn.getAllAsync<{
+      workout_exercise_id: number;
+      set_number: number;
+      weight: number | null;
+      reps: number | null;
+      rpe: number | null;
+      speed: number | null;
+      incline: number | null;
+      work_seconds: number | null;
+      stance: string | null;
+      variation: string | null;
+      side: string | null;
+    }>(`
+      SELECT workout_exercise_id, set_number, weight, reps, rpe, speed, incline, work_seconds, stance, variation, side
+      FROM workout_sets
+      WHERE workout_exercise_id IN (${placeholders})
+        AND is_completed = 1
+        AND COALESCE(is_warmup, 0) = 0
+      ORDER BY set_number ASC, id ASC
+    `, weIds);
+
+    const setsByWeId = new Map<number, typeof setRows>();
+    for (const s of setRows) {
+      const list = setsByWeId.get(s.workout_exercise_id) || [];
+      list.push(s);
+      setsByWeId.set(s.workout_exercise_id, list);
+    }
+
+    const exercises: PreviousRoutineExercise[] = exerciseRows
+      .map((ex) => {
+        const sets = (setsByWeId.get(ex.workout_exercise_id) || []).map((s) => ({
+          setNumber: s.set_number,
+          weight: s.weight ?? null,
+          reps: s.reps ?? null,
+          rpe: s.rpe ?? null,
+          speed: s.speed ?? null,
+          incline: s.incline ?? null,
+          workSeconds: s.work_seconds ?? null,
+          stance: s.stance ?? null,
+          variation: s.variation ?? null,
+          side: s.side ?? null,
+        }));
+        return {
+          workoutExerciseId: ex.workout_exercise_id,
+          exerciseId: ex.exercise_id,
+          exerciseName: ex.exercise_name,
+          equipment: ex.equipment ?? undefined,
+          muscleGroup: ex.muscle_group ?? undefined,
+          notes: ex.notes ?? null,
+          sets,
+        };
+      })
+      .filter((ex) => ex.sets.length > 0);
+
+    if (exercises.length === 0) return null;
+
+    let durationMinutes: number | null = null;
+    if (targetWorkout.start_time && targetWorkout.end_time) {
+      const sMs = new Date(targetWorkout.start_time).getTime();
+      const eMs = new Date(targetWorkout.end_time).getTime();
+      if (!isNaN(sMs) && !isNaN(eMs) && eMs > sMs) {
+        durationMinutes = Math.max(1, Math.round((eMs - sMs) / 60000));
+      }
+    }
+
+    return {
+      workoutId: targetWorkout.id,
+      title: targetWorkout.title,
+      startTime: targetWorkout.start_time,
+      endTime: targetWorkout.end_time,
+      durationMinutes,
+      notes: targetWorkout.notes,
+      matchedBy,
+      exercises,
+    };
+  } catch (e) {
+    console.warn('Failed to fetch previous routine workout:', e);
+    return null;
   }
 };
 

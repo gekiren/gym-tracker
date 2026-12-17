@@ -11,6 +11,14 @@ import { SetInputRow } from './SetInputRow';
 import { StanceModalTarget } from '../../src/hooks/useActiveWorkout';
 import { isBarbellEquipment, isTreadmillExercise } from '../../src/utils/exerciseUtils';
 import { calculateEffective1RM, formatVolume, roundVolume } from '../../src/utils/workoutStats';
+import {
+  ExerciseRoutineComparison,
+  formatDurationSecondsCompact,
+  formatRoutineSetsCompact,
+  formatSignedDurationSecondsDelta,
+  formatSignedVolumeDelta,
+} from '../../src/utils/routineComparison';
+import { getRoutineDeltaColor } from './RoutineComparisonBanner';
 
 interface ActiveExerciseCardProps {
   ex: any;
@@ -18,6 +26,9 @@ interface ActiveExerciseCardProps {
   settings: any;
   startTime: string | null;
   expandedNotes: boolean;
+  exerciseComparison?: ExerciseRoutineComparison | null;
+  previousRoutineDate?: string;
+  onOpenRoutineComparison?: () => void;
   onToggleNotes: (exId: string) => void;
   onUpdateNotes: (exId: string, notes: string) => void;
   onDeleteExercise: (ex: any) => void;
@@ -68,6 +79,9 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
   settings,
   startTime,
   expandedNotes,
+  exerciseComparison,
+  previousRoutineDate,
+  onOpenRoutineComparison,
   onToggleNotes,
   onUpdateNotes,
   onDeleteExercise,
@@ -197,6 +211,66 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
           value={ex.notes}
           onChangeText={val => onUpdateNotes(ex.id, val)}
         />
+      )}
+
+      {exerciseComparison?.previousExercise && (
+        <GHTouchableOpacity
+          style={[styles.prevRoutineStrip, { backgroundColor: colors.background, borderColor: colors.border }]}
+          onPress={() => onOpenRoutineComparison?.()}
+          activeOpacity={0.75}
+          disabled={!onOpenRoutineComparison}
+        >
+          <View style={styles.prevRoutineLeft}>
+            <Ionicons name="time-outline" size={13} color={colors.primary} />
+            <Text style={[styles.prevRoutineText, { color: colors.textMuted }]} numberOfLines={1}>
+              {t('ui.active_workout.routine_cmp_inline_prev', { date: previousRoutineDate || '' })}:{' '}
+              {formatRoutineSetsCompact(
+                exerciseComparison.previousExercise.sets,
+                exerciseComparison.isAerobicOrTreadmill,
+                3
+              )}
+            </Text>
+          </View>
+          {exerciseComparison.hasCurrentCompleted ? (
+            exerciseComparison.isAerobicOrTreadmill && exerciseComparison.workSecondsDelta !== null ? (
+              <Text
+                style={[
+                  styles.prevRoutineDelta,
+                  {
+                    color: getRoutineDeltaColor(
+                      exerciseComparison.workSecondsDelta,
+                      colors.textMuted,
+                      colors.success
+                    ),
+                  },
+                ]}
+              >
+                {formatSignedDurationSecondsDelta(exerciseComparison.workSecondsDelta)}
+              </Text>
+            ) : exerciseComparison.volumeDelta !== null ? (
+              <Text
+                style={[
+                  styles.prevRoutineDelta,
+                  {
+                    color: getRoutineDeltaColor(
+                      exerciseComparison.volumeDelta,
+                      colors.textMuted,
+                      colors.success
+                    ),
+                  },
+                ]}
+              >
+                {formatSignedVolumeDelta(exerciseComparison.volumeDelta, settings.weightUnit)}
+              </Text>
+            ) : null
+          ) : (
+            <Text style={[styles.prevRoutineBase, { color: colors.textMuted }]}>
+              {exerciseComparison.isAerobicOrTreadmill
+                ? formatDurationSecondsCompact(exerciseComparison.previousWorkSeconds)
+                : `${formatVolume(exerciseComparison.previousVolume)} ${settings.weightUnit}`}
+            </Text>
+          )}
+        </GHTouchableOpacity>
       )}
 
       {/* Table Header */}
@@ -438,6 +512,36 @@ const styles = StyleSheet.create({
     fontSize: 13,
     minHeight: 44,
     textAlignVertical: 'top',
+  },
+  prevRoutineStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 10,
+  },
+  prevRoutineLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
+    minWidth: 0,
+  },
+  prevRoutineText: {
+    fontSize: 11,
+    flexShrink: 1,
+  },
+  prevRoutineDelta: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  prevRoutineBase: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   tableHeader: {
     flexDirection: 'row',

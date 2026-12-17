@@ -78,6 +78,7 @@ export interface WorkoutRow {
   avg_heart_rate?: number | null;
   max_heart_rate?: number | null;
   calories_burned?: number | null;
+  routine_id?: number | null;
 }
 
 // DB レコード（workout_exercisesテーブル等結合）の型定義

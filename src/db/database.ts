@@ -110,7 +110,8 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       start_time TEXT NOT NULL,
       end_time TEXT,
       notes TEXT,
-      calories REAL
+      calories REAL,
+      routine_id INTEGER
     );
 
     CREATE TABLE IF NOT EXISTS workout_exercises (
