@@ -105,22 +105,43 @@ export interface Effective1RMSetInput {
   is_warmup?: boolean | number;
 }
 
-export const EFFECTIVE_1RM_K = 0.10;
-export const EFFECTIVE_1RM_SET_DECAY = 0.25;
-// g(n) = ln(n) / (1 + 0.25 * (n - 1)) peaks near n = 5; clamp beyond peak to stay monotonically non-decreasing.
-const EFFECTIVE_1RM_PEAK_SETS = 5;
-const EFFECTIVE_1RM_MAX_BONUS =
-  (EFFECTIVE_1RM_K * Math.log(EFFECTIVE_1RM_PEAK_SETS)) /
-  (1 + EFFECTIVE_1RM_SET_DECAY * (EFFECTIVE_1RM_PEAK_SETS - 1));
+/**
+ * 負荷1RMのセット数（effectiveSets）係数テーブル
+ * 3セット（例: 10回×3セット）をピーク（1.08）とし、6セット（例: 5回×6セット）は1.03、7以上は1.02固定。
+ * テーブル間の小数値は線形補間する。
+ */
+export const LOAD_1RM_SET_COEFFICIENTS: ReadonlyArray<{ sets: number; coeff: number }> = [
+  { sets: 1, coeff: 1.00 },
+  { sets: 2, coeff: 1.05 },
+  { sets: 3, coeff: 1.08 },
+  { sets: 4, coeff: 1.07 },
+  { sets: 5, coeff: 1.05 },
+  { sets: 6, coeff: 1.03 },
+  { sets: 7, coeff: 1.02 },
+];
+
+export const getLoad1RMSetCoefficient = (effectiveSets: number): number => {
+  if (!Number.isFinite(effectiveSets) || effectiveSets <= 1) return 1.00;
+  const last = LOAD_1RM_SET_COEFFICIENTS[LOAD_1RM_SET_COEFFICIENTS.length - 1];
+  if (effectiveSets >= last.sets) return last.coeff;
+
+  for (let i = 0; i < LOAD_1RM_SET_COEFFICIENTS.length - 1; i++) {
+    const low = LOAD_1RM_SET_COEFFICIENTS[i];
+    const high = LOAD_1RM_SET_COEFFICIENTS[i + 1];
+    if (effectiveSets >= low.sets && effectiveSets <= high.sets) {
+      const ratio = (effectiveSets - low.sets) / (high.sets - low.sets);
+      return low.coeff + (high.coeff - low.coeff) * ratio;
+    }
+  }
+  return last.coeff;
+};
 
 /**
- * 負荷1RM（セット数減衰対数モデル・単調非減少）の計算
+ * 負荷1RM（セット数係数テーブル・線形補間モデル）の計算
  * - effectiveSets = max(1, sum(w_i * r_i) / max(w_i * r_i))
- * - k(n) = 0.10 / (1 + 0.25 * (n - 1))
- * - bonus = n >= 5 ? peakBonus : k(n) * ln(n)
- * - 負荷1RM = max(e1RM_i) * (1 + bonus)
+ * - 負荷1RM = max(e1RM_i) * getLoad1RMSetCoefficient(effectiveSets)
  * - ウォームアップセット（is_warmup）および weight <= 0 / reps <= 0 のセットは除外
- * - 1セットのみの場合は ln(1) = 0 となり通常の推定1RMと一致
+ * - 1セットのみの場合は係数 1.00 となり通常の推定1RMと一致
  * - 小数第1位で四捨五入
  */
 export const calculateEffective1RM = (
@@ -149,12 +170,8 @@ export const calculateEffective1RM = (
   if (validCount === 0 || maxE1RM <= 0 || maxSetVolume <= 0) return null;
 
   const effectiveSets = Math.max(1, totalVolume / maxSetVolume);
-  const bonus =
-    effectiveSets >= EFFECTIVE_1RM_PEAK_SETS
-      ? EFFECTIVE_1RM_MAX_BONUS
-      : (EFFECTIVE_1RM_K * Math.log(effectiveSets)) /
-        (1 + EFFECTIVE_1RM_SET_DECAY * (effectiveSets - 1));
-  const effective1RM = maxE1RM * (1 + bonus);
+  const coeff = getLoad1RMSetCoefficient(effectiveSets);
+  const effective1RM = maxE1RM * coeff;
   return Math.round(effective1RM * 10) / 10;
 };
 
