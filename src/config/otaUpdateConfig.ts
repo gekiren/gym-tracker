@@ -11,21 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.100',
+  version: '2.3.101',
   title: {
-    ja: '📊 マイルーティン使用中の前回比較機能を追加',
-    en: '📊 Added Previous Same-Routine Comparison During Workouts',
+    ja: '📈 負荷1RMへの名称変更とセット数係数テーブルを導入',
+    en: '📈 Renamed to Load 1RM & Added Set-Count Coefficient Table',
   },
   notes: {
     ja: [
-      'マイ ルーティンでトレーニング中に、前回の同じルーティン実施時と比べた「完了済み種目の前回比」および「全体進捗」を画面上部で確認できるようにしました。',
-      'バナーや各種目の前回ラインをタップすると、全種目・セット別・実効1RM差分・前回メモを一覧できる詳細比較モーダルが開きます。',
-      'ワークアウト完了画面にも、前回同じマイ ルーティンとの総ボリューム・所要時間・種目別増減サマリーを追加しました。',
+      '実効1RMの名称を「負荷1RM」に変更しました。',
+      '負荷1RMにセット数係数テーブルを導入し、3セットをピークとした評価に調整しました。',
     ],
     en: [
-      'Added a live comparison banner at the top of active My Routine workouts showing completed-exercise volume deltas and overall progress against your last run of the same routine.',
-      'Added an inline previous-routine summary strip on each exercise card and a detailed comparison modal covering sets, Effective 1RM deltas, and previous notes.',
-      'Added a routine comparison summary card on the workout completion screen for total volume, duration, and per-exercise changes.',
+      'Renamed "Effective 1RM" to "Load 1RM".',
+      'Updated Load 1RM to use a set-count coefficient table peaking at 3 sets.',
     ],
   },
 };
