@@ -173,7 +173,7 @@
       "manual_start_btn": "▶ Resume Workout",
       "manual_start_success": "Timer started",
       "start_training_btn": "▶ Start Training Timer",
-      "effective_1rm_label": "Eff. 1RM",
+      "effective_1rm_label": "Load 1RM",
       "effective_1rm_planned_label": "Plan",
       "routine_cmp_banner_title": "vs Last \"{{title}}\" ({{date}})",
       "routine_cmp_details": "Details",
@@ -198,7 +198,7 @@
       "routine_cmp_duration_diff_faster": "{{min}} min faster",
       "routine_cmp_duration_diff_slower": "+{{min}} min vs last",
       "routine_cmp_duration_diff_same": "Same duration",
-      "routine_cmp_1rm_badge": "Eff.1RM {{delta}}"
+      "routine_cmp_1rm_badge": "Load 1RM {{delta}}"
     },
     "exercise_select": {
       "search_placeholder": "Search exercises...",
@@ -229,7 +229,7 @@
       "calendar_btn": "Calendar",
       "chart_title": "Recent Total Volume ({{unit}})",
       "chart_1rm_title": "Recent Est. 1RM Max ({{unit}})",
-      "chart_effective_1rm_title": "Effective 1RM Progression ({{unit}})",
+      "chart_effective_1rm_title": "Load 1RM Progression ({{unit}})",
       "type_volume": "Volume",
       "type_1rm": "Est. 1RM",
       "empty_state": "No records yet.",
@@ -261,8 +261,8 @@
       "metric_avg_volume_per_set_sub": "Total Volume ÷ Sets (Quality & intensity per set)",
       "metric_density_sub": "Total Volume ÷ Duration (Weight moved per minute)",
       "metric_1rm_sub": "Estimated 1RM max over time",
-      "metric_effective_1rm": "Effective 1RM",
-      "metric_effective_1rm_sub": "Multi-set adjusted 1RM with max-weight filtering",
+      "metric_effective_1rm": "Load 1RM",
+      "metric_effective_1rm_sub": "Multi-set Load 1RM with max-weight filtering",
       "chart_title_water": "Recent Water Intake (ml)",
       "chart_title_caffeine": "Recent Caffeine Intake (mg)",
       "chart_title_nutrition_calories": "Recent Calories Intake (kcal)",
@@ -378,7 +378,7 @@
       "warmup_threshold_desc": "Automatically mark sets at or below this % of all-time max 1RM as warm-up (W).",
       "warmup_use_global": "Use Global Setting",
       "warmup_use_global_short": "Global",
-      "effective_1rm_short": "Eff. 1RM",
+      "effective_1rm_short": "Load 1RM",
       "max_weight_all": "All"
     },
     "active_routine": {
@@ -483,8 +483,8 @@
       "warmup_threshold_label": "Warm-up Auto-Detect Threshold (% of Max 1RM)",
       "warmup_threshold_desc": "Sets at or below this % of all-time max 1RM are marked as warm-up automatically (can be overridden per exercise).",
       "warmup_auto_off": "Auto OFF",
-      "effective_1rm_enabled_label": "Effective 1RM",
-      "effective_1rm_enabled_desc": "Track multi-set performance with Effective 1RM during workouts and in exercise charts.",
+      "effective_1rm_enabled_label": "Load 1RM",
+      "effective_1rm_enabled_desc": "Track multi-set performance with Load 1RM during workouts and in exercise charts.",
       "always_one_set_label": "Always Start with 1 Set",
       "always_one_set_desc": "When adding an exercise, always initialize with only 1 set (or 1 set per side for unilateral exercises) regardless of previous performance.",
       "add_set_stance_mode_label": "Stance on Adding Set",

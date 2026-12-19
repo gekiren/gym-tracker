@@ -106,10 +106,19 @@ export interface Effective1RMSetInput {
 }
 
 export const EFFECTIVE_1RM_K = 0.10;
+export const EFFECTIVE_1RM_SET_DECAY = 0.25;
+// g(n) = ln(n) / (1 + 0.25 * (n - 1)) peaks near n = 5; clamp beyond peak to stay monotonically non-decreasing.
+const EFFECTIVE_1RM_PEAK_SETS = 5;
+const EFFECTIVE_1RM_MAX_BONUS =
+  (EFFECTIVE_1RM_K * Math.log(EFFECTIVE_1RM_PEAK_SETS)) /
+  (1 + EFFECTIVE_1RM_SET_DECAY * (EFFECTIVE_1RM_PEAK_SETS - 1));
 
 /**
- * 実効1RM（モデルB・k=0.10固定）の計算
- * max(e1RM_i) * (1 + 0.10 * ln(max(1, sum(w_i * r_i) / max(w_i * r_i))))
+ * 負荷1RM（セット数減衰対数モデル・単調非減少）の計算
+ * - effectiveSets = max(1, sum(w_i * r_i) / max(w_i * r_i))
+ * - k(n) = 0.10 / (1 + 0.25 * (n - 1))
+ * - bonus = n >= 5 ? peakBonus : k(n) * ln(n)
+ * - 負荷1RM = max(e1RM_i) * (1 + bonus)
  * - ウォームアップセット（is_warmup）および weight <= 0 / reps <= 0 のセットは除外
  * - 1セットのみの場合は ln(1) = 0 となり通常の推定1RMと一致
  * - 小数第1位で四捨五入
@@ -140,7 +149,12 @@ export const calculateEffective1RM = (
   if (validCount === 0 || maxE1RM <= 0 || maxSetVolume <= 0) return null;
 
   const effectiveSets = Math.max(1, totalVolume / maxSetVolume);
-  const effective1RM = maxE1RM * (1 + EFFECTIVE_1RM_K * Math.log(effectiveSets));
+  const bonus =
+    effectiveSets >= EFFECTIVE_1RM_PEAK_SETS
+      ? EFFECTIVE_1RM_MAX_BONUS
+      : (EFFECTIVE_1RM_K * Math.log(effectiveSets)) /
+        (1 + EFFECTIVE_1RM_SET_DECAY * (effectiveSets - 1));
+  const effective1RM = maxE1RM * (1 + bonus);
   return Math.round(effective1RM * 10) / 10;
 };
 
