@@ -3,6 +3,11 @@ import { getDB, loadFullWorkoutData } from '../../db/database';
 import i18n, { translateExercise, translateStance } from '../../i18n';
 import { ObsidianSettings } from '../obsidianService';
 import { roundVolume } from '../../utils/workoutStats';
+import {
+  formatSetHeartRateInline,
+  hasAnySetHeartRate,
+  isValidBpm,
+} from '../../utils/heartRateMetrics';
 
 export interface DayLifelogData {
   workouts: any[];
@@ -104,6 +109,16 @@ export const formatWorkoutToObsidianMarkdown = (workoutData: any, dayData?: DayL
 
   md += `# 🏋️ ${workoutData.title || 'Workout'} (${dateOnly})\n\n`;
   md += `- **${i18n.t('ui.markdown.date_label') || '日付'}**: ${dateStr}\n`;
+  if (
+    isValidBpm(workoutData.avg_heart_rate) ||
+    isValidBpm(workoutData.max_heart_rate) ||
+    isValidBpm(workoutData.min_heart_rate)
+  ) {
+    const avgStr = isValidBpm(workoutData.avg_heart_rate) ? workoutData.avg_heart_rate : '-';
+    const maxStr = isValidBpm(workoutData.max_heart_rate) ? workoutData.max_heart_rate : '-';
+    const minStr = isValidBpm(workoutData.min_heart_rate) ? workoutData.min_heart_rate : '-';
+    md += `- **心拍数**: ${i18n.t('ui.heart_rate.avg_short') || '平均'} ${avgStr} / ${i18n.t('ui.heart_rate.max_short') || '最大'} ${maxStr} / ${i18n.t('ui.heart_rate.min_short') || '最低'} ${minStr} bpm\n`;
+  }
   if (workoutData.notes) {
     md += `- **メモ**: ${workoutData.notes}\n`;
   }
@@ -115,8 +130,14 @@ export const formatWorkoutToObsidianMarkdown = (workoutData: any, dayData?: DayL
       md += `### ${idx + 1}. [[${exTranslated}]]\n`;
       if (ex.notes) md += `*メモ: ${ex.notes}*\n\n`;
 
-      md += `| Set | Stance | Weight | Reps | RPE | Time/Rest |\n`;
-      md += `|---|---|---|---|---|---|\n`;
+      const showHeartRateColumn = Array.isArray(ex.sets) && ex.sets.some((s: any) => hasAnySetHeartRate(s));
+      if (showHeartRateColumn) {
+        md += `| Set | Stance | Weight | Reps | RPE | Time/Rest | Heart Rate |\n`;
+        md += `|---|---|---|---|---|---|---|\n`;
+      } else {
+        md += `| Set | Stance | Weight | Reps | RPE | Time/Rest |\n`;
+        md += `|---|---|---|---|---|---|\n`;
+      }
 
       if (ex.sets) {
         ex.sets.forEach((set: any) => {
@@ -136,7 +157,17 @@ export const formatWorkoutToObsidianMarkdown = (workoutData: any, dayData?: DayL
             timeStr += `rest ${fmtTime(set.rest_seconds)}`;
           }
           if (!timeStr) timeStr = '-';
-          md += `| ${set.set_number} | ${stance} | ${w} | ${r} | ${rpe} | ${timeStr} |\n`;
+          if (showHeartRateColumn) {
+            const hrStr = formatSetHeartRateInline(set, {
+              restEnd: i18n.t('ui.heart_rate.rest_end_short') || '再開',
+              setEnd: i18n.t('ui.heart_rate.set_end_short') || '終了',
+              avg: i18n.t('ui.heart_rate.avg_short') || '平均',
+              bpmUnit: '',
+            }) || '-';
+            md += `| ${set.set_number} | ${stance} | ${w} | ${r} | ${rpe} | ${timeStr} | ${hrStr} |\n`;
+          } else {
+            md += `| ${set.set_number} | ${stance} | ${w} | ${r} | ${rpe} | ${timeStr} |\n`;
+          }
         });
       }
       md += `\n`;

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../src/theme';
 import { translateExercise, translateStance } from '../../src/i18n';
 import { formatVolume } from '../../src/utils/workoutStats';
+import { formatSetHeartRateInline } from '../../src/utils/heartRateMetrics';
 
 interface SetData {
   id: string | number;
@@ -15,6 +16,12 @@ interface SetData {
   work_seconds?: number | null;
   rest_seconds?: number | null;
   variation?: string | null;
+  start_heart_rate?: number | null;
+  end_heart_rate?: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
+  recovery_heart_rate_delta?: number | null;
   is_completed?: boolean | number;
 }
 
@@ -125,6 +132,12 @@ export const WorkoutDetailsList: React.FC<WorkoutDetailsListProps> = ({
               if (set.work_seconds != null && set.work_seconds > 0) timeStr += `⏱️ ${fmtTime(set.work_seconds)} `;
               if (set.rest_seconds != null && set.rest_seconds > 0) timeStr += `☕ ${fmtTime(set.rest_seconds)}`;
               timeStr = timeStr.trim();
+              const hrStr = formatSetHeartRateInline(set, {
+                restEnd: t('ui.heart_rate.rest_end_short'),
+                setEnd: t('ui.heart_rate.set_end_short'),
+                avg: t('ui.heart_rate.avg_short'),
+                bpmUnit: t('ui.heart_rate.bpm_unit'),
+              });
 
               return (
                 <View key={set.id} style={styles.setRowWrapper}>
@@ -151,6 +164,12 @@ export const WorkoutDetailsList: React.FC<WorkoutDetailsListProps> = ({
                       {timeStr ? (
                         <Text style={[styles.timeBadge, { color: colors.textMuted }]}>{timeStr}</Text>
                       ) : null}
+                    </View>
+                  ) : null}
+                  {hrStr ? (
+                    <View style={styles.setHrRow}>
+                      <Ionicons name="heart" size={12} color="#ef4444" style={{ marginRight: 4 }} />
+                      <Text style={[styles.hrBadge, { color: colors.textMuted }]}>{hrStr}</Text>
                     </View>
                   ) : null}
                 </View>
@@ -279,5 +298,14 @@ const styles = StyleSheet.create({
   },
   timeBadge: {
     fontSize: 12,
+  },
+  setHrRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    paddingLeft: 44,
+  },
+  hrBadge: {
+    fontSize: 11,
   },
 });

@@ -14,6 +14,12 @@ export interface WorkoutSet {
   side?: string | null;
   variation?: string | null;
   stance?: string | null;
+  start_heart_rate?: number | null;
+  end_heart_rate?: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
+  recovery_heart_rate_delta?: number | null;
 }
 
 // ワークアウトエクササイズの型定義
@@ -36,6 +42,12 @@ export interface RoutineSet {
   side?: string | null;
   variation?: string | null;
   stance?: string | null;
+  start_heart_rate?: number | null;
+  end_heart_rate?: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
+  recovery_heart_rate_delta?: number | null;
 }
 
 // ルーティンエクササイズの型定義
@@ -77,6 +89,7 @@ export interface WorkoutRow {
   calories: number | null;
   avg_heart_rate?: number | null;
   max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
   calories_burned?: number | null;
   routine_id?: number | null;
 }
@@ -106,6 +119,12 @@ export interface WorkoutSetRow {
   side: string | null;
   variation: string | null;
   stance: string | null;
+  start_heart_rate?: number | null;
+  end_heart_rate?: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
+  recovery_heart_rate_delta?: number | null;
   is_completed: number | boolean;
   is_warmup?: number | boolean;
 }
@@ -169,6 +188,12 @@ export interface FullWorkoutExerciseSet {
   side: string | null;
   variation: string | null;
   stance: string | null;
+  start_heart_rate?: number | null;
+  end_heart_rate?: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
+  recovery_heart_rate_delta?: number | null;
   is_completed: boolean;
   is_warmup?: boolean;
 }
@@ -191,6 +216,9 @@ export interface FullWorkoutData {
   end_time: string | null;
   notes: string | null;
   calories: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
   exercises: FullWorkoutExercise[];
 }
 

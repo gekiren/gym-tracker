@@ -111,6 +111,9 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       end_time TEXT,
       notes TEXT,
       calories REAL,
+      avg_heart_rate INTEGER,
+      max_heart_rate INTEGER,
+      min_heart_rate INTEGER,
       routine_id INTEGER
     );
 
@@ -139,6 +142,12 @@ const _initDBInternal = async (): Promise<SQLite.SQLiteDatabase> => {
       side TEXT,
       variation TEXT,
       stance TEXT,
+      start_heart_rate INTEGER,
+      end_heart_rate INTEGER,
+      avg_heart_rate INTEGER,
+      max_heart_rate INTEGER,
+      min_heart_rate INTEGER,
+      recovery_heart_rate_delta INTEGER,
       FOREIGN KEY(workout_exercise_id) REFERENCES workout_exercises(id) ON DELETE CASCADE
     );
 

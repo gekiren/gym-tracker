@@ -267,7 +267,7 @@ export function useActiveWorkout() {
         console.warn('Failed to compute streaks', e);
       }
 
-      const { avgHeartRate, maxHeartRate } = useHeartRateStore.getState().getSessionSummary();
+      const { avgHeartRate, maxHeartRate, minHeartRate } = useHeartRateStore.getState().getSessionSummary();
 
       const workoutId = await saveWorkout(
         savedTitle,
@@ -279,7 +279,8 @@ export function useActiveWorkout() {
         avgHeartRate,
         maxHeartRate,
         null,
-        routineId
+        routineId,
+        minHeartRate
       );
 
       // Health Connect 自動書き込み（非同期・非ブロッキング）
@@ -322,6 +323,7 @@ export function useActiveWorkout() {
           calories: roundedCalories,
           avg_heart_rate: avgHeartRate,
           max_heart_rate: maxHeartRate,
+          min_heart_rate: minHeartRate,
           exercises: completedExercises,
         },
         achievements: {

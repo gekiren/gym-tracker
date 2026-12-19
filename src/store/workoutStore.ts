@@ -7,6 +7,10 @@ import { isTreadmillExercise } from '../utils/exerciseUtils';
 import { isAutoWarmupWeight, resolveWarmupThreshold } from '../utils/warmupUtils';
 import { WorkoutSet } from '../db/types';
 import { useSettingsStore, type AddSetStanceMode } from './settingsStore';
+import {
+  consumeSetHeartRateForCompletion,
+  notifyRestFinishedForHeartRate,
+} from '../utils/heartRateSessionBridge';
 import type { PreviousRoutineWorkout, RoutineComparisonSummary } from '../utils/routineComparison';
 
 const normalizeStance = (val?: string | null): string | null => {
@@ -37,6 +41,12 @@ export type SetRecord = {
   side?: 'L' | 'R' | null;
   variation?: string | null;
   stance?: string | null;
+  start_heart_rate?: number | null;
+  end_heart_rate?: number | null;
+  avg_heart_rate?: number | null;
+  max_heart_rate?: number | null;
+  min_heart_rate?: number | null;
+  recovery_heart_rate_delta?: number | null;
 };
 
 export type ActiveExercise = {
@@ -78,6 +88,7 @@ export interface WorkoutCompletionData {
     calories: number | null;
     avg_heart_rate?: number | null;
     max_heart_rate?: number | null;
+    min_heart_rate?: number | null;
     exercises: ActiveExercise[];
   };
   achievements: WorkoutCompletionAchievement;
@@ -476,6 +487,7 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
     let restSeconds: number | null = null;
     let workSeconds: number | null = null;
     const now = Date.now();
+    const setHeartRate = willBeCompleted ? consumeSetHeartRateForCompletion() : null;
 
     if (willBeCompleted) {
       const allCompletedSets = state.exercises
@@ -541,7 +553,13 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
                   rest_seconds: willBeCompleted ? restSeconds : null,
                   work_seconds: willBeCompleted 
                     ? (isAerobicOrTreadmill ? finalWorkSecs : (s.work_seconds ?? workSeconds)) 
-                    : null
+                    : null,
+                  start_heart_rate: willBeCompleted ? (setHeartRate?.start_heart_rate ?? null) : null,
+                  end_heart_rate: willBeCompleted ? (setHeartRate?.end_heart_rate ?? null) : null,
+                  avg_heart_rate: willBeCompleted ? (setHeartRate?.avg_heart_rate ?? null) : null,
+                  max_heart_rate: willBeCompleted ? (setHeartRate?.max_heart_rate ?? null) : null,
+                  min_heart_rate: willBeCompleted ? (setHeartRate?.min_heart_rate ?? null) : null,
+                  recovery_heart_rate_delta: willBeCompleted ? (setHeartRate?.recovery_heart_rate_delta ?? null) : null,
                 };
               }
               return s;
@@ -583,6 +601,7 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   },
   stopRestTimer: () => {
     cancelRestTimer();
+    notifyRestFinishedForHeartRate();
     set({
       lastRestFinishedAt: Date.now(),
       restTimer: { isActive: false, remaining: 0, endTime: null }
@@ -616,6 +635,7 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
       if (timerVibrate) {
         Vibration.vibrate([0, 500, 200, 500]);
       }
+      notifyRestFinishedForHeartRate();
       return { 
         lastRestFinishedAt: state.restTimer.endTime || now,
         restTimer: { isActive: false, remaining: 0, endTime: null } 
@@ -633,6 +653,7 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   }),
   markWorkStart: () => {
     cancelRestTimer();
+    notifyRestFinishedForHeartRate();
     set({
       lastRestFinishedAt: Date.now(),
       restTimer: { isActive: false, remaining: 0, endTime: null }

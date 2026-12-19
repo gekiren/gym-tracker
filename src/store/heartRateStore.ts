@@ -12,6 +12,17 @@ import {
   waitForDeviceInQuickScan,
   type BleHeartRateDevice,
 } from '../services/bleHeartRateService';
+import {
+  EMPTY_HEART_RATE_ACCUMULATOR,
+  addHeartRateSample,
+  finalizeSetHeartRateMetrics,
+  isValidBpm,
+  summarizeHeartRateAccumulator,
+  type HeartRateAccumulator,
+  type HeartRateSessionSummary,
+  type SetHeartRateMetrics,
+} from '../utils/heartRateMetrics';
+import { registerHeartRateSessionBridge } from '../utils/heartRateSessionBridge';
 import { useWorkoutStore } from './workoutStore';
 
 export type HeartRateConnectionStatus =
@@ -27,11 +38,7 @@ const SETTING_DEVICE_ID = 'ble_hr_device_id';
 const SETTING_DEVICE_NAME = 'ble_hr_device_name';
 const RECONNECT_DELAYS_MS = [2000, 4000, 6000];
 
-export interface HeartRateSessionStats {
-  count: number;
-  sum: number;
-  max: number;
-}
+export type HeartRateSessionStats = HeartRateAccumulator;
 
 interface HeartRateState {
   status: HeartRateConnectionStatus;
@@ -43,6 +50,8 @@ interface HeartRateState {
   savedDevice: BleHeartRateDevice | null;
   discoveredDevices: BleHeartRateDevice[];
   sessionStats: HeartRateSessionStats;
+  currentSetStats: HeartRateAccumulator;
+  restEndBpm: number | null;
   manuallyDisconnectedInSession: boolean;
 
   loadSavedDevice: () => Promise<void>;
@@ -52,7 +61,9 @@ interface HeartRateState {
   reconnectSavedDevice: () => Promise<boolean>;
   autoConnectOnTimerStart: () => Promise<boolean>;
   disconnect: (options?: { forgetDevice?: boolean }) => Promise<void>;
-  getSessionSummary: () => { avgHeartRate: number | null; maxHeartRate: number | null };
+  markRestFinishedAndStartSet: () => void;
+  consumeSetHeartRateSummary: () => SetHeartRateMetrics;
+  getSessionSummary: () => HeartRateSessionSummary;
   resetSessionAndDisconnect: () => Promise<void>;
 }
 
@@ -107,23 +118,15 @@ function ensureBleListenersAttached(
         return;
       }
 
-      set((state) => {
-        const nextCount = state.sessionStats.count + 1;
-        const nextSum = state.sessionStats.sum + sample.bpm;
-        const nextMax = Math.max(state.sessionStats.max, sample.bpm);
-        return {
-          status: 'connected',
-          currentBpm: sample.bpm,
-          sensorContact: sample.sensorContactSupported ? sample.sensorContactDetected : true,
-          errorCode: null,
-          errorMessage: null,
-          sessionStats: {
-            count: nextCount,
-            sum: nextSum,
-            max: nextMax,
-          },
-        };
-      });
+      set((state) => ({
+        status: 'connected',
+        currentBpm: sample.bpm,
+        sensorContact: sample.sensorContactSupported ? sample.sensorContactDetected : true,
+        errorCode: null,
+        errorMessage: null,
+        sessionStats: addHeartRateSample(state.sessionStats, sample.bpm),
+        currentSetStats: addHeartRateSample(state.currentSetStats, sample.bpm),
+      }));
     },
     onDisconnected: (peripheralId) => {
       const current = get();
@@ -211,7 +214,9 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
   connectedDevice: null,
   savedDevice: null,
   discoveredDevices: [],
-  sessionStats: { count: 0, sum: 0, max: 0 },
+  sessionStats: { ...EMPTY_HEART_RATE_ACCUMULATOR },
+  currentSetStats: { ...EMPTY_HEART_RATE_ACCUMULATOR },
+  restEndBpm: null,
   manuallyDisconnectedInSession: false,
 
   loadSavedDevice: async () => {
@@ -447,15 +452,36 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
     }));
   },
 
+  markRestFinishedAndStartSet: () => {
+    set((state) => {
+      const restEndBpm = isValidBpm(state.currentBpm) ? state.currentBpm : null;
+      const initialSetStats =
+        restEndBpm !== null
+          ? addHeartRateSample(EMPTY_HEART_RATE_ACCUMULATOR, restEndBpm)
+          : { ...EMPTY_HEART_RATE_ACCUMULATOR };
+      return {
+        restEndBpm,
+        currentSetStats: initialSetStats,
+      };
+    });
+  },
+
+  consumeSetHeartRateSummary: () => {
+    const state = get();
+    const summary = finalizeSetHeartRateMetrics(
+      state.restEndBpm,
+      state.currentBpm,
+      state.currentSetStats
+    );
+    set({
+      restEndBpm: null,
+      currentSetStats: { ...EMPTY_HEART_RATE_ACCUMULATOR },
+    });
+    return summary;
+  },
+
   getSessionSummary: () => {
-    const { count, sum, max } = get().sessionStats;
-    if (count <= 0) {
-      return { avgHeartRate: null, maxHeartRate: null };
-    }
-    return {
-      avgHeartRate: Math.round(sum / count),
-      maxHeartRate: max > 0 ? max : null,
-    };
+    return summarizeHeartRateAccumulator(get().sessionStats);
   },
 
   resetSessionAndDisconnect: async () => {
@@ -480,8 +506,15 @@ export const useHeartRateStore = create<HeartRateState>((set, get) => ({
       sensorContact: null,
       connectedDevice: null,
       discoveredDevices: [],
-      sessionStats: { count: 0, sum: 0, max: 0 },
+      sessionStats: { ...EMPTY_HEART_RATE_ACCUMULATOR },
+      currentSetStats: { ...EMPTY_HEART_RATE_ACCUMULATOR },
+      restEndBpm: null,
       manuallyDisconnectedInSession: false,
     });
   },
 }));
+
+registerHeartRateSessionBridge({
+  onRestFinished: () => useHeartRateStore.getState().markRestFinishedAndStartSet(),
+  consumeSetSummary: () => useHeartRateStore.getState().consumeSetHeartRateSummary(),
+});

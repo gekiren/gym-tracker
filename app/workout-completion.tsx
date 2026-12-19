@@ -71,6 +71,7 @@ export default function WorkoutCompletionScreen() {
           calories={workout.calories}
           avgHeartRate={workout.avg_heart_rate}
           maxHeartRate={workout.max_heart_rate}
+          minHeartRate={workout.min_heart_rate}
           t={t}
         />
 

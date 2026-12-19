@@ -24,7 +24,8 @@ export const saveWorkout = async (
   avgHeartRate: number | null = null,
   maxHeartRate: number | null = null,
   caloriesBurned: number | null = null,
-  routineId: number | null = null
+  routineId: number | null = null,
+  minHeartRate: number | null = null
 ): Promise<number> => {
   const conn = getDB();
   let workoutId = 0;
@@ -38,13 +39,14 @@ export const saveWorkout = async (
   const safeCalories = sanitizeNum(calories ?? caloriesBurned);
   const safeAvgHR = sanitizeNum(avgHeartRate);
   const safeMaxHR = sanitizeNum(maxHeartRate);
+  const safeMinHR = sanitizeNum(minHeartRate);
   const safeCalBurned = sanitizeNum(caloriesBurned ?? calories);
   const safeRoutineId = typeof routineId === 'number' && Number.isFinite(routineId) ? routineId : null;
 
   await conn.withTransactionAsync(async () => {
     const wResult = await conn.runAsync(
-      'INSERT INTO workouts (title, start_time, end_time, notes, calories, avg_heart_rate, max_heart_rate, calories_burned, routine_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, startTime, endTime, notes, safeCalories, safeAvgHR, safeMaxHR, safeCalBurned, safeRoutineId]
+      'INSERT INTO workouts (title, start_time, end_time, notes, calories, avg_heart_rate, max_heart_rate, min_heart_rate, calories_burned, routine_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, startTime, endTime, notes, safeCalories, safeAvgHR, safeMaxHR, safeMinHR, safeCalBurned, safeRoutineId]
     );
     
     workoutId = wResult.lastInsertRowId;
@@ -68,9 +70,15 @@ export const saveWorkout = async (
         const safeWorkSecs = sanitizeNum(set.work_seconds);
         const safeSpeed = sanitizeNum(set.speed);
         const safeIncline = sanitizeNum(set.incline);
+        const safeStartHR = sanitizeNum(set.start_heart_rate);
+        const safeEndHR = sanitizeNum(set.end_heart_rate);
+        const safeSetAvgHR = sanitizeNum(set.avg_heart_rate);
+        const safeSetMaxHR = sanitizeNum(set.max_heart_rate);
+        const safeSetMinHR = sanitizeNum(set.min_heart_rate);
+        const safeRecoveryDeltaHR = sanitizeNum(set.recovery_heart_rate_delta);
 
         await conn.runAsync(
-          'INSERT INTO workout_sets (workout_exercise_id, set_number, reps, weight, rpe, is_completed, is_warmup, rest_seconds, work_seconds, speed, incline, side, variation, stance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO workout_sets (workout_exercise_id, set_number, reps, weight, rpe, is_completed, is_warmup, rest_seconds, work_seconds, speed, incline, side, variation, stance, start_heart_rate, end_heart_rate, avg_heart_rate, max_heart_rate, min_heart_rate, recovery_heart_rate_delta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             weId, 
             set.set_number, 
@@ -85,7 +93,13 @@ export const saveWorkout = async (
             safeIncline,
             set.side || null, 
             set.variation || null, 
-            set.stance || null
+            set.stance || null,
+            safeStartHR,
+            safeEndHR,
+            safeSetAvgHR,
+            safeSetMaxHR,
+            safeSetMinHR,
+            safeRecoveryDeltaHR
           ]
         );
       }
@@ -614,6 +628,9 @@ export const loadFullWorkoutData = async (
       end_time: workoutRow.end_time,
       notes: workoutRow.notes,
       calories: workoutRow.calories,
+      avg_heart_rate: workoutRow.avg_heart_rate ?? null,
+      max_heart_rate: workoutRow.max_heart_rate ?? null,
+      min_heart_rate: workoutRow.min_heart_rate ?? null,
       exercises: []
     };
   }
@@ -622,7 +639,7 @@ export const loadFullWorkoutData = async (
   const placeholders = weIds.map(() => '?').join(',');
   const warmupFilter = includeWarmup ? '' : 'AND COALESCE(is_warmup, 0) = 0';
   const allSetsRows = await db.getAllAsync<WorkoutSetRow & { workout_exercise_id: number }>(
-    `SELECT id, workout_exercise_id, set_number, weight, reps, rpe, rest_seconds, work_seconds, speed, incline, side, variation, stance, is_completed, is_warmup 
+    `SELECT id, workout_exercise_id, set_number, weight, reps, rpe, rest_seconds, work_seconds, speed, incline, side, variation, stance, start_heart_rate, end_heart_rate, avg_heart_rate, max_heart_rate, min_heart_rate, recovery_heart_rate_delta, is_completed, is_warmup 
      FROM workout_sets 
      WHERE workout_exercise_id IN (${placeholders}) AND is_completed = 1 ${warmupFilter}
      ORDER BY set_number ASC, id ASC`,
@@ -665,6 +682,9 @@ export const loadFullWorkoutData = async (
     end_time: workoutRow.end_time,
     notes: workoutRow.notes,
     calories: workoutRow.calories,
+    avg_heart_rate: workoutRow.avg_heart_rate ?? null,
+    max_heart_rate: workoutRow.max_heart_rate ?? null,
+    min_heart_rate: workoutRow.min_heart_rate ?? null,
     exercises: exercisesData
   };
 };

@@ -13,6 +13,7 @@ import { formatWorkoutToMarkdown } from '../../src/utils/markdownExport';
 import WorkoutShareModal from '../../components/WorkoutShareModal';
 import { isTreadmillExercise } from '../../src/utils/exerciseUtils';
 import { formatVolume } from '../../src/utils/workoutStats';
+import { formatSetHeartRateInline } from '../../src/utils/heartRateMetrics';
 
 export default function WorkoutDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -129,12 +130,12 @@ export default function WorkoutDetailsScreen() {
               <Text style={[styles.dateText, { color: colors.textMuted }]}>{workout.calories} kcal</Text>
             </>
           )}
-          {(workout.avg_heart_rate || workout.max_heart_rate) && (
+          {(workout.avg_heart_rate || workout.max_heart_rate || workout.min_heart_rate) && (
             <>
               <Text style={{ color: colors.textMuted, marginHorizontal: 8 }}>•</Text>
               <Ionicons name="heart-outline" size={16} color="#ef4444" style={{ marginRight: 6 }} />
               <Text style={[styles.dateText, { color: colors.textMuted }]}>
-                {t('ui.heart_rate.avg_short')} {workout.avg_heart_rate ?? '-'} / {t('ui.heart_rate.max_short')} {workout.max_heart_rate ?? '-'} {t('ui.heart_rate.bpm_unit')}
+                {t('ui.heart_rate.avg_short')} {workout.avg_heart_rate ?? '-'} / {t('ui.heart_rate.max_short')} {workout.max_heart_rate ?? '-'} / {t('ui.heart_rate.min_short')} {workout.min_heart_rate ?? '-'} {t('ui.heart_rate.bpm_unit')}
               </Text>
             </>
           )}
@@ -225,28 +226,40 @@ export default function WorkoutDetailsScreen() {
                     if (set.work_seconds != null && set.work_seconds > 0) timeStr += `⏱️ ${fmtTime(set.work_seconds)} `;
                     if (set.rest_seconds != null && set.rest_seconds > 0) timeStr += `☕ ${fmtTime(set.rest_seconds)}`;
                     timeStr = timeStr.trim();
-                    const hasStance = !!(set.stance || set.variation);
-                    return (
-                      <View key={set.id} style={{ borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', paddingVertical: 8 }}>
-                        <View style={[styles.row, { borderBottomWidth: 0, paddingVertical: 0 }]}>
-                          <Text style={[styles.tdSet, { color: colors.textMuted }]}>{set.set_number}</Text>
-                          <Text style={[styles.tdValue, { color: colors.text }]}>{set.weight ?? '-'}</Text>
-                          <Text style={[styles.tdValue, { color: colors.text }]}>{set.reps ?? '-'}</Text>
-                          <Text style={[styles.tdValue, { width: 45, flex: 0, color: colors.text }]}>{set.rpe ?? '-'}</Text>
-                          <Text style={[styles.tdValue, { color: colors.primary }]}>{currentRM ?? '-'}</Text>
-                        </View>
-                        {(hasStance || timeStr) ? (
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, marginTop: 4 }}>
-                            <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                              {hasStance ? `${t('ui.active_workout.stance_label')}: ${translateStance(set.stance || set.variation)}` : ''}
-                            </Text>
-                            <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                              {timeStr}
-                            </Text>
+                      const hasStance = !!(set.stance || set.variation);
+                      const hrStr = formatSetHeartRateInline(set, {
+                        restEnd: t('ui.heart_rate.rest_end_short'),
+                        setEnd: t('ui.heart_rate.set_end_short'),
+                        avg: t('ui.heart_rate.avg_short'),
+                        bpmUnit: t('ui.heart_rate.bpm_unit'),
+                      });
+                      return (
+                        <View key={set.id} style={{ borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', paddingVertical: 8 }}>
+                          <View style={[styles.row, { borderBottomWidth: 0, paddingVertical: 0 }]}>
+                            <Text style={[styles.tdSet, { color: colors.textMuted }]}>{set.set_number}</Text>
+                            <Text style={[styles.tdValue, { color: colors.text }]}>{set.weight ?? '-'}</Text>
+                            <Text style={[styles.tdValue, { color: colors.text }]}>{set.reps ?? '-'}</Text>
+                            <Text style={[styles.tdValue, { width: 45, flex: 0, color: colors.text }]}>{set.rpe ?? '-'}</Text>
+                            <Text style={[styles.tdValue, { color: colors.primary }]}>{currentRM ?? '-'}</Text>
                           </View>
-                        ) : null}
-                      </View>
-                    );
+                          {(hasStance || timeStr) ? (
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, marginTop: 4 }}>
+                              <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                                {hasStance ? `${t('ui.active_workout.stance_label')}: ${translateStance(set.stance || set.variation)}` : ''}
+                              </Text>
+                              <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                                {timeStr}
+                              </Text>
+                            </View>
+                          ) : null}
+                          {hrStr ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, marginTop: 4 }}>
+                              <Ionicons name="heart" size={12} color="#ef4444" style={{ marginRight: 4 }} />
+                              <Text style={{ fontSize: 11, color: colors.textMuted }}>{hrStr}</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      );
                   })}
                 </>
               )}

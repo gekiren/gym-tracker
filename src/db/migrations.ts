@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-export const DATABASE_VERSION = 19;
+export const DATABASE_VERSION = 20;
 
 export interface Migration {
   version: number;
@@ -359,6 +359,19 @@ export const MIGRATIONS: Migration[] = [
       await db.execAsync(`
         CREATE INDEX IF NOT EXISTS idx_workouts_routine_start ON workouts(routine_id, start_time DESC);
       `);
+    },
+  },
+  {
+    version: 20,
+    up: async (db) => {
+      // セッション最低心拍数・セット別心拍指標（再開時/終了時/平均/最大/最低/回復幅）
+      await safeAddColumn(db, 'workouts', 'min_heart_rate', 'INTEGER');
+      await safeAddColumn(db, 'workout_sets', 'start_heart_rate', 'INTEGER');
+      await safeAddColumn(db, 'workout_sets', 'end_heart_rate', 'INTEGER');
+      await safeAddColumn(db, 'workout_sets', 'avg_heart_rate', 'INTEGER');
+      await safeAddColumn(db, 'workout_sets', 'max_heart_rate', 'INTEGER');
+      await safeAddColumn(db, 'workout_sets', 'min_heart_rate', 'INTEGER');
+      await safeAddColumn(db, 'workout_sets', 'recovery_heart_rate_delta', 'INTEGER');
     },
   },
 ];
