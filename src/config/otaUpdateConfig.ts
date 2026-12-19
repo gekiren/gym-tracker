@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.101',
+  version: '2.3.102',
   title: {
-    ja: '📈 負荷1RMへの名称変更とセット数係数テーブルを導入',
-    en: '📈 Renamed to Load 1RM & Added Set-Count Coefficient Table',
+    ja: '❤️ セット別心拍指標と心拍回復幅の記録に対応',
+    en: '❤️ Per-Set Heart Rate Metrics & Recovery Delta',
   },
   notes: {
     ja: [
-      '実効1RMの名称を「負荷1RM」に変更しました。',
-      '負荷1RMにセット数係数テーブルを導入し、3セットをピークとした評価に調整しました。',
+      'ワークアウト全体の最低心拍数、およびセットごとの心拍指標（休憩終了時・セット終了時・回復幅・平均・最大・最低）を記録できるようになりました。',
+      'ワークアウト完了画面・履歴詳細画面・Obsidianエクスポートで上記の心拍指標を確認できます。',
     ],
     en: [
-      'Renamed "Effective 1RM" to "Load 1RM".',
-      'Updated Load 1RM to use a set-count coefficient table peaking at 3 sets.',
+      'Added recording for session min heart rate and per-set heart rate metrics (rest-end, set-end, recovery delta, avg, max, min).',
+      'Displayed the new heart rate metrics on the workout completion screen, history details screen, and Obsidian export.',
     ],
   },
 };
