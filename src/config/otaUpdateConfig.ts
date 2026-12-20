@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.102',
+  version: '2.3.103',
   title: {
-    ja: '❤️ セット別心拍指標と心拍回復幅の記録に対応',
-    en: '❤️ Per-Set Heart Rate Metrics & Recovery Delta',
+    ja: '🛠️ Obsidian連携の書き込みエラー表示を改善',
+    en: '🛠️ Improved Obsidian Write Error Reporting',
   },
   notes: {
     ja: [
-      'ワークアウト全体の最低心拍数、およびセットごとの心拍指標（休憩終了時・セット終了時・回復幅・平均・最大・最低）を記録できるようになりました。',
-      'ワークアウト完了画面・履歴詳細画面・Obsidianエクスポートで上記の心拍指標を確認できます。',
+      'Obsidian Vaultへの書き込み失敗（フォルダ権限の失効など）が起きた際に、エラー内容と再選択の案内を表示・記録するよう改善しました。',
+      '手動同期で「本日同期するログがない場合」と「書き込みに失敗した場合」を明確に区別して表示するようにしました。',
     ],
     en: [
-      'Added recording for session min heart rate and per-set heart rate metrics (rest-end, set-end, recovery delta, avg, max, min).',
-      'Displayed the new heart rate metrics on the workout completion screen, history details screen, and Obsidian export.',
+      'Improved Obsidian sync to record and display clear error details with a folder re-selection prompt when SAF write fails (e.g., revoked permissions).',
+      'Manual sync now clearly distinguishes between having no logs for today and write failures.',
     ],
   },
 };
