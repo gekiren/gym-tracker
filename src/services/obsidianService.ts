@@ -152,6 +152,43 @@ const isAndroidPlatform = (): boolean => Platform.OS === 'android';
 
 export type ObsidianSyncTrigger = 'launch' | 'foreground' | 'manual';
 
+export type ObsidianSyncOutcome = 'success' | 'no_data' | 'skipped' | 'error';
+
+export interface ObsidianSyncResult {
+  status: ObsidianSyncOutcome;
+  error?: string;
+}
+
+interface VaultWriteResult {
+  ok: boolean;
+  error?: string;
+}
+
+const formatVaultWriteError = (err: unknown): string => {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('permission') ||
+    lower.includes('security') ||
+    lower.includes('eacces') ||
+    lower.includes('no longer valid') ||
+    lower.includes('not found') ||
+    lower.includes('enoent')
+  ) {
+    return `保存先フォルダへのアクセスに失敗しました（権限が失効している可能性があります）。保存先フォルダを再選択してください。${raw ? ` (${raw})` : ''}`;
+  }
+  return raw || '保存先フォルダへの書き込みに失敗しました。保存先フォルダを再選択してください。';
+};
+
+const recordObsidianSyncError = async (err: unknown): Promise<string> => {
+  const errMsg = formatVaultWriteError(err);
+  await saveObsidianSettings({
+    lastSyncStatus: 'error',
+    lastSyncError: errMsg,
+  });
+  return errMsg;
+};
+
 export interface ParsedScheduleTime {
   hours: number;
   minutes: number;
@@ -312,18 +349,23 @@ export const getBaseFolderUri = async (settings: ObsidianSettings): Promise<stri
 };
 
 /**
- * ディレクトリ内にファイルを書き出し・追記する内部ヘルパー (失敗時のフォールバック保護機能付き)
+ * ディレクトリ内にファイルを書き出し・追記し、失敗時はエラー理由も返す内部ヘルパー
  */
-const writeOrAppendFileToVault = async (
+const writeOrAppendFileToVaultResult = async (
   parentUri: string,
   fileName: string,
   content: string,
   appendMode: boolean = false,
   fallbackVaultUri?: string
-): Promise<boolean> => {
-  if (!parentUri) return false;
+): Promise<VaultWriteResult> => {
+  if (!parentUri) {
+    return {
+      ok: false,
+      error: '保存先フォルダが設定されていません。保存先フォルダを選択してください。',
+    };
+  }
 
-  const tryWrite = async (targetUri: string): Promise<boolean> => {
+  const tryWrite = async (targetUri: string): Promise<VaultWriteResult> => {
     try {
       const files = await FileSystem.StorageAccessFramework.readDirectoryAsync(targetUri);
       let targetFileUri: string | null = null;
@@ -356,25 +398,45 @@ const writeOrAppendFileToVault = async (
         targetFileUri = await FileSystem.StorageAccessFramework.createFileAsync(targetUri, fileName, 'text/markdown');
         await FileSystem.StorageAccessFramework.writeAsStringAsync(targetFileUri, content);
       }
-      return true;
+      return { ok: true };
     } catch (e) {
       console.warn(`Write attempt failed for targetUri: ${targetUri}, file: ${fileName}:`, e);
-      return false;
+      return { ok: false, error: formatVaultWriteError(e) };
     }
   };
 
   // 1. 指定のターゲットフォルダで書き出しを試行
-  let ok = await tryWrite(parentUri);
-  if (ok) return true;
+  let result = await tryWrite(parentUri);
+  if (result.ok) return result;
 
   // 2. 万が一失敗した場合、Vault ルート URI へフォールバック保存を再試行
   if (fallbackVaultUri && fallbackVaultUri !== parentUri) {
     console.warn(`Fallback writing file ${fileName} directly to Vault root: ${fallbackVaultUri}`);
-    ok = await tryWrite(fallbackVaultUri);
-    return ok;
+    result = await tryWrite(fallbackVaultUri);
+    return result;
   }
 
-  return false;
+  return result;
+};
+
+/**
+ * ディレクトリ内にファイルを書き出し・追記する内部ヘルパー (失敗時のフォールバック保護機能付き)
+ */
+const writeOrAppendFileToVault = async (
+  parentUri: string,
+  fileName: string,
+  content: string,
+  appendMode: boolean = false,
+  fallbackVaultUri?: string
+): Promise<boolean> => {
+  const result = await writeOrAppendFileToVaultResult(
+    parentUri,
+    fileName,
+    content,
+    appendMode,
+    fallbackVaultUri
+  );
+  return result.ok;
 };
 
 /**
@@ -636,33 +698,40 @@ export const exportWorkoutToObsidian = async (workoutId: number): Promise<boolea
       }
     );
 
-    if (settings.exportMode === 'append') {
-      const dailyFileName = `${dateOnly}.md`;
-      success = await writeOrAppendFileToVault(dailyFolderUri, dailyFileName, dailyMd, true, settings.vaultUri);
-    } else {
-      const dailyFileName = `TreNote_${dateOnly}.md`;
-      success = await writeOrAppendFileToVault(dailyFolderUri, dailyFileName, dailyMd, false, settings.vaultUri);
+    const dailyFileName = settings.exportMode === 'append' ? `${dateOnly}.md` : `TreNote_${dateOnly}.md`;
+    const dailyWriteResult = await writeOrAppendFileToVaultResult(
+      dailyFolderUri,
+      dailyFileName,
+      dailyMd,
+      settings.exportMode === 'append',
+      settings.vaultUri
+    );
+    success = dailyWriteResult.ok;
+
+    if (!success) {
+      await recordObsidianSyncError(dailyWriteResult.error);
     }
 
     return success;
   } catch (e) {
     console.error('Failed to export workout to Obsidian:', e);
+    await recordObsidianSyncError(e);
     return false;
   }
 };
 
 /**
- * アプリ起動時およびスケジュール時刻到達時のライフログ自動同期
+ * アプリ起動時およびスケジュール時刻到達時のライフログ自動同期（詳細結果付き）
  */
-export const syncLifelogToObsidian = async (
+export const syncLifelogToObsidianWithResult = async (
   force: boolean = false,
   options?: { trigger?: ObsidianSyncTrigger }
-): Promise<boolean> => {
-  if (!isAndroidPlatform()) return false;
+): Promise<ObsidianSyncResult> => {
+  if (!isAndroidPlatform()) return { status: 'skipped' };
   const settings = await getObsidianSettings();
   const now = new Date();
   if (!shouldRunScheduledObsidianSync(settings, now, { force, trigger: options?.trigger })) {
-    return false;
+    return { status: 'skipped' };
   }
 
   const todayStr = format(now, 'yyyy-MM-dd');
@@ -738,7 +807,7 @@ export const syncLifelogToObsidian = async (
     }
 
     if (!hasAnyData) {
-      return false;
+      return { status: 'no_data' };
     }
 
     const dailyMd = formatDailyLogToObsidianMarkdown(
@@ -755,33 +824,43 @@ export const syncLifelogToObsidian = async (
         includeHealthEmbed: hasHealthFile,
       }
     );
-    let success = false;
 
-    if (settings.exportMode === 'append') {
-      const fileName = `${todayStr}.md`;
-      success = await writeOrAppendFileToVault(dailyFolderUri, fileName, dailyMd, true, settings.vaultUri);
-    } else {
-      const fileName = `TreNote_${todayStr}.md`;
-      success = await writeOrAppendFileToVault(dailyFolderUri, fileName, dailyMd, false, settings.vaultUri);
-    }
+    const fileName = settings.exportMode === 'append' ? `${todayStr}.md` : `TreNote_${todayStr}.md`;
+    const writeResult = await writeOrAppendFileToVaultResult(
+      dailyFolderUri,
+      fileName,
+      dailyMd,
+      settings.exportMode === 'append',
+      settings.vaultUri
+    );
 
-    if (success) {
+    if (writeResult.ok) {
       await saveObsidianSettings({
         lastSyncTimestamp: Date.now(),
         lastSyncStatus: 'success',
         lastSyncError: '',
       });
+      return { status: 'success' };
     }
-    return success;
-  } catch (e: any) {
+
+    const errMsg = await recordObsidianSyncError(writeResult.error);
+    return { status: 'error', error: errMsg };
+  } catch (e: unknown) {
     console.error('Failed to sync lifelog to Obsidian:', e);
-    const errMsg = e?.message || String(e) || '同期処理に失敗しました';
-    await saveObsidianSettings({
-      lastSyncStatus: 'error',
-      lastSyncError: errMsg,
-    });
-    return false;
+    const errMsg = await recordObsidianSyncError(e);
+    return { status: 'error', error: errMsg };
   }
+};
+
+/**
+ * アプリ起動時およびスケジュール時刻到達時のライフログ自動同期（既存互換boolean返却）
+ */
+export const syncLifelogToObsidian = async (
+  force: boolean = false,
+  options?: { trigger?: ObsidianSyncTrigger }
+): Promise<boolean> => {
+  const result = await syncLifelogToObsidianWithResult(force, options);
+  return result.status === 'success';
 };
 
 /**
@@ -1148,6 +1227,7 @@ export const exportHealthDataToObsidian = async (
     return true;
   } catch (e) {
     console.error('Failed to export health data to Obsidian:', e);
+    await recordObsidianSyncError(e);
     return false;
   }
 };
@@ -1209,6 +1289,7 @@ export const exportBodyCompositionToObsidian = async (
     return true;
   } catch (e) {
     console.error('Failed to export body composition to Obsidian:', e);
+    await recordObsidianSyncError(e);
     return false;
   }
 };

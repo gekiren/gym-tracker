@@ -269,6 +269,13 @@
 - **ライブラリ実装上の注意点と定数厳守**: `ExerciseSessionRecord` 書き込み時はネイティブ側（`ReactExerciseSessionRecord.kt`）のキー参照バグ回避のため `laps` / `segments` を渡さないでください。`SleepSession.stages` の集計は必ず `SleepStageType` 定数（`AWAKE=1, SLEEPING=2, OUT_OF_BED=3, LIGHT=4, DEEP=5, REM=6`）を使用してください。
 - **重複防止・エコーバック防止**: 書き込み時は決定論的 `clientRecordId`・`recordingMethod`・`device` (`TYPE_PHONE`) を付与し、読み込み取り込み時は `dataOrigin === 'com.gekirennomad.trenote'` を除外してください。
 
+### ⑫ Android SAF（Storage Access Framework）永続権限失効時のサイレント失敗防止ルール
+- **背景**: 通常の同じ署名鍵での上書き更新や OTA 更新では SAF 権限は維持されるが、テスト時の再インストール、OS アップデート／権限リセット機能、保存先フォルダの移動・リネーム・再作成等で永続権限が失効・不整合を起こすことがある。
+- **実装の鉄則**:
+  1. `writeOrAppendFileToVault` 等の SAF 読み書きヘルパーで例外を握りつぶして `false` だけを返してはならない。必ず失敗理由（エラーメッセージ）を呼び出し元へ伝搬させること。
+  2. 自動同期・個別エクスポート（ワークアウト完了・Health Connect・体組成など）のいずれの経路でも、SAF 書き込み失敗時は `lastSyncStatus: 'error'` と再選択を促す `lastSyncError` を DB に永続化すること。
+  3. UI の手動同期フィードバックでは、「同期対象データなし（`no_data`）」と「書き込み失敗（`error`）」を明確に区別し、過去の `lastSyncStatus` に引きずられず今回の実行結果を表示すること。
+
 ---
 
 ## 5. AIパーソナルトレーナー（AI Trainer）および Gemini API の仕様

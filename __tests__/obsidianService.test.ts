@@ -43,11 +43,14 @@ jest.mock('../src/store/settingsStore', () => ({
 
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import { format } from 'date-fns';
+import { getDB, loadFullWorkoutData } from '../src/db/database';
 import {
   parseScheduleTime,
   shouldRunScheduledObsidianSync,
   requestVaultDirectoryPermission,
   syncLifelogToObsidian,
+  syncLifelogToObsidianWithResult,
   exportWorkoutToObsidian,
   exportAllDataToObsidian,
   exportHealthDataToObsidian,
@@ -291,5 +294,91 @@ describe('obsidianService - platform guards and exportBodyComposition setting', 
     expect(writtenText).toContain('- 🦴 **手首最小囲**: 17 cm');
     expect(writtenText).toContain('- 🦴 **足首最小囲**: 22 cm');
     expect(writtenText).toContain('- 🏷️ **算出元**: navy_calc');
+  });
+});
+
+describe('obsidianService - SAF error reporting', () => {
+  const createMockDb = (opts: { waterLogs?: any[] } = {}) => ({
+    getAllAsync: jest.fn(async (sql: string) => {
+      if (sql.includes('water_logs')) return opts.waterLogs ?? [];
+      return [];
+    }),
+    getFirstAsync: jest.fn(async () => null),
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (Platform as any).OS = 'android';
+    mockGetSettings.mockResolvedValue({
+      obsidian_export_enabled: '1',
+      obsidian_vault_uri: 'content://vault/root',
+      obsidian_export_workouts: '1',
+      obsidian_export_water: '1',
+      obsidian_export_time: '0',
+      obsidian_export_habits: '0',
+      obsidian_export_routines: '0',
+      obsidian_export_nutrition: '0',
+      obsidian_export_health: '0',
+      obsidian_export_body_composition: '0',
+      obsidian_sync_on_launch: '1',
+    });
+  });
+
+  it('returns no_data without setting error status when there is no log for today', async () => {
+    (getDB as jest.Mock).mockReturnValue(createMockDb({ waterLogs: [] }));
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockResolvedValue([]);
+    (FileSystem.StorageAccessFramework.makeDirectoryAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+
+    const result = await syncLifelogToObsidianWithResult(true);
+
+    expect(result).toEqual({ status: 'no_data' });
+    expect(mockSaveSetting).not.toHaveBeenCalledWith('obsidian_last_sync_status', 'error');
+  });
+
+  it('returns error and persists lastSyncStatus/lastSyncError when SAF write fails', async () => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    (getDB as jest.Mock).mockReturnValue(
+      createMockDb({
+        waterLogs: [{ date: todayStr, timestamp: Date.now(), amount: 500, caffeine: 0 }],
+      })
+    );
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockRejectedValue(
+      new Error('SecurityException: Permission denial')
+    );
+
+    const result = await syncLifelogToObsidianWithResult(true);
+
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('保存先フォルダを再選択してください');
+    expect(mockSaveSetting).toHaveBeenCalledWith('obsidian_last_sync_status', 'error');
+    expect(mockSaveSetting).toHaveBeenCalledWith(
+      'obsidian_last_sync_error',
+      expect.stringContaining('SecurityException')
+    );
+  });
+
+  it('persists error status when exportWorkoutToObsidian fails to write', async () => {
+    const todayIso = new Date().toISOString();
+    (getDB as jest.Mock).mockReturnValue(createMockDb({ waterLogs: [] }));
+    (loadFullWorkoutData as jest.Mock).mockResolvedValue({
+      id: 99,
+      title: 'Push Day',
+      start_time: todayIso,
+      exercises: [],
+    });
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockRejectedValue(
+      new Error('Permission revoked')
+    );
+
+    const ok = await exportWorkoutToObsidian(99);
+
+    expect(ok).toBe(false);
+    expect(mockSaveSetting).toHaveBeenCalledWith('obsidian_last_sync_status', 'error');
+    expect(mockSaveSetting).toHaveBeenCalledWith(
+      'obsidian_last_sync_error',
+      expect.stringContaining('Permission revoked')
+    );
   });
 });

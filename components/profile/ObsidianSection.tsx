@@ -9,7 +9,7 @@ import {
   saveObsidianSettings,
   requestVaultDirectoryPermission,
   exportAllDataToObsidian,
-  syncLifelogToObsidian,
+  syncLifelogToObsidianWithResult,
   parseScheduleTime,
   ObsidianSettings,
   ObsidianExportMode
@@ -176,11 +176,16 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
     }
     setIsExporting(true);
     try {
-      const success = await syncLifelogToObsidian(true);
-      if (success) {
+      const result = await syncLifelogToObsidianWithResult(true);
+      if (result.status === 'success') {
         Alert.alert('完了', '本日のログを Obsidian Vault へ正常に同期しました！');
-      } else {
+      } else if (result.status === 'no_data') {
         Alert.alert('情報', '本日同期する新しいログがありませんでした。');
+      } else if (result.status === 'error') {
+        Alert.alert(
+          'エラー',
+          result.error || 'Obsidian Vault への書き込みに失敗しました。保存先フォルダを再選択してください。'
+        );
       }
     } catch (e: any) {
       Alert.alert('エラー', '同期中にエラーが発生しました: ' + e.message);
@@ -287,7 +292,7 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
               <Ionicons name="alert-circle" size={20} color="#ff453a" />
               <View style={styles.statusTextContainer}>
                 <Text style={styles.errorStatusTitle}>直前の自動同期に失敗しました</Text>
-                <Text style={styles.errorStatusText} numberOfLines={2}>
+                <Text style={styles.errorStatusText} numberOfLines={3}>
                   {settings.lastSyncError || 'フォルダへのアクセス権限または設定を確認してください。'}
                 </Text>
               </View>
