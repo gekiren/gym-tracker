@@ -11,21 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.104',
+  version: '2.3.105',
   title: {
-    ja: '🛡️ Obsidian連携の重複ファイル防止と差分スキップに対応',
-    en: '🛡️ Obsidian Deduplication & Diff-Skip Sync',
+    ja: '🗂️ Obsidian日別ノートの年/月（YYYY/MM）階層整理に対応',
+    en: '🗂️ YYYY/MM Folder Organization for Obsidian Daily Notes',
   },
   notes: {
     ja: [
-      'Obsidianへの書き出し処理を直列化し、同時実行やUnicode正規化差による「(1)」重複ファイルの作成を防止しました。',
-      '既存ノートと内容が変わっていないファイルは上書きをスキップするよう改善し、Syncthing等の再同期・競合を大幅に減らしました。',
-      '一括エクスポート結果に「変更なしスキップ件数」を表示するようにしました。',
+      'デイリー・ワークアウト・Health・水分・時間・習慣・食事の日別ノートを YYYY/MM フォルダ階層に自動保存するようにしました。',
+      '種目・ルーティン・AIプロフィールはこれまで通りルート直下で管理し、既存のフラット配置Healthノートも埋め込みリンク対象として引き続き認識します。',
     ],
     en: [
-      'Serialized Obsidian SAF write operations and normalized file names to prevent "(1)" duplicate files caused by concurrent writes or Unicode differences.',
-      'Skipped overwriting files whose contents are unchanged to reduce unnecessary re-syncing and conflicts with tools like Syncthing.',
-      'Added unchanged skipped file counts to the bulk export summary.',
+      'Organized daily Obsidian exports (Daily, Workouts, Health, Water, Time, Habits, Nutrition) into YYYY/MM subfolders.',
+      'Exercises, Routines, and AI Profile remain flat, and legacy flat Health notes continue to be detected for daily note embeds.',
     ],
   },
 };
