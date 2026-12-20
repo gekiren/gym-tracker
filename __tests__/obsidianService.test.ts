@@ -3,6 +3,7 @@ jest.mock('react-native', () => ({
 }));
 
 jest.mock('expo-file-system/legacy', () => ({
+  deleteAsync: jest.fn(),
   StorageAccessFramework: {
     requestDirectoryPermissionsAsync: jest.fn(),
     readDirectoryAsync: jest.fn(),
@@ -45,6 +46,7 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { format } from 'date-fns';
 import { getDB, loadFullWorkoutData } from '../src/db/database';
+import { formatHealthDataToMarkdown } from '../src/services/healthService';
 import {
   parseScheduleTime,
   shouldRunScheduledObsidianSync,
@@ -380,5 +382,309 @@ describe('obsidianService - SAF error reporting', () => {
       'obsidian_last_sync_error',
       expect.stringContaining('Permission revoked')
     );
+  });
+});
+
+describe('obsidianService - deduplication, diff-skip, and lock serialization', () => {
+  const sampleBodyLog = {
+    id: 1,
+    date: '2026-12-20',
+    weight: 70,
+    body_fat_rate: 15,
+    lbm: 59.5,
+    muscle_mass: 34,
+    height: null,
+    neck: null,
+    waist: null,
+    hip: null,
+    wrist: null,
+    ankle: null,
+    gender: 'male' as const,
+    source: 'manual' as const,
+    memo: null,
+    created_at: Date.now(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (Platform as any).OS = 'android';
+    (formatHealthDataToMarkdown as jest.Mock).mockReturnValue(
+      '## 📊 ヘルスデータレポート (2026-12-20)\n- 🚶 **歩数**: 5000 歩'
+    );
+    (FileSystem.deleteAsync as jest.Mock).mockResolvedValue(undefined);
+    mockGetSettings.mockResolvedValue({
+      obsidian_export_enabled: '1',
+      obsidian_vault_uri: 'content://vault/root',
+      obsidian_export_workouts: '0',
+      obsidian_export_exercises: '0',
+      obsidian_export_water: '1',
+      obsidian_export_time: '0',
+      obsidian_export_habits: '0',
+      obsidian_export_routines: '0',
+      obsidian_export_nutrition: '0',
+      obsidian_export_health: '1',
+      obsidian_export_body_composition: '1',
+      obsidian_sync_on_launch: '1',
+    });
+  });
+
+  it('skips writeAsStringAsync when existing file content matches (ignoring CRLF vs LF)', async () => {
+    const todayStr = '2026-12-20';
+    const ts = new Date('2026-12-20T10:00:00').getTime();
+    const expectedWaterMd =
+      `# 💧 水分補給ログ (${todayStr})\r\n\r\n- **合計**: 500 ml\r\n\r\n| Time | Amount | Caffeine |\r\n|---|---|---|\r\n| 10:00 | 500 ml | 0 mg |\r\n`;
+
+    (getDB as jest.Mock).mockReturnValue({
+      getAllAsync: jest.fn(async (sql: string) => {
+        if (sql.includes('water_logs')) return [{ date: todayStr, timestamp: ts, amount: 500, caffeine: 0 }];
+        return [];
+      }),
+      getFirstAsync: jest.fn(async () => null),
+    });
+
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Water'];
+      if (uri === 'content://vault/root/TreNote/Water') {
+        return [`content://vault/root/TreNote/Water/${todayStr}_water.md`];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.readAsStringAsync as jest.Mock).mockResolvedValue(expectedWaterMd);
+    (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValue(undefined);
+    (FileSystem.StorageAccessFramework.makeDirectoryAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+
+    const res = await exportAllDataToObsidian();
+
+    expect(res.failCount).toBe(0);
+    expect(res.skippedCount).toBeGreaterThanOrEqual(1);
+    const waterWrites = (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mock.calls.filter(
+      (call) => String(call[0]).includes('_water.md')
+    );
+    expect(waterWrites).toHaveLength(0);
+    expect(FileSystem.StorageAccessFramework.writeAsStringAsync).toHaveBeenCalledTimes(1); // daily note only
+  });
+
+  it('writes existing file only when content differs', async () => {
+    const todayStr = '2026-12-20';
+    const ts = new Date('2026-12-20T10:00:00').getTime();
+
+    (getDB as jest.Mock).mockReturnValue({
+      getAllAsync: jest.fn(async (sql: string) => {
+        if (sql.includes('water_logs')) return [{ date: todayStr, timestamp: ts, amount: 750, caffeine: 0 }];
+        return [];
+      }),
+      getFirstAsync: jest.fn(async () => null),
+    });
+
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Water'];
+      if (uri === 'content://vault/root/TreNote/Water') {
+        return [`content://vault/root/TreNote/Water/${todayStr}_water.md`];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.readAsStringAsync as jest.Mock).mockResolvedValue('old content');
+    (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValue(undefined);
+    (FileSystem.StorageAccessFramework.makeDirectoryAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+
+    const res = await exportAllDataToObsidian();
+
+    expect(res.failCount).toBe(0);
+    expect(res.details.waterCount).toBe(1);
+    const waterWrites = (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mock.calls.filter(
+      (call) => String(call[0]).includes('_water.md')
+    );
+    expect(waterWrites).toHaveLength(1);
+    expect(waterWrites[0][1]).toContain('750 ml');
+  });
+
+  it('matches existing file names across NFC/NFD Unicode normalization differences', async () => {
+    const nfcName = 'ガベル.md'.normalize('NFC');
+    const nfdName = 'ガベル.md'.normalize('NFD');
+    const existingMd =
+      '---\ntype: routine\n---\n\n# 🔄 ルーティン: ガベル\n\n## 概要\n- 合計セッション数: 0 回\n';
+    mockGetSettings.mockResolvedValue({
+      obsidian_export_enabled: '1',
+      obsidian_vault_uri: 'content://vault/root',
+      obsidian_export_workouts: '0',
+      obsidian_export_exercises: '0',
+      obsidian_export_water: '0',
+      obsidian_export_time: '0',
+      obsidian_export_habits: '0',
+      obsidian_export_routines: '1',
+      obsidian_export_nutrition: '0',
+      obsidian_export_health: '0',
+      obsidian_export_body_composition: '0',
+      obsidian_sync_on_launch: '1',
+    });
+
+    (getDB as jest.Mock).mockReturnValue({
+      getAllAsync: jest.fn(async () => []),
+      getFirstAsync: jest.fn(async (sql: string) => {
+        if (sql.includes('routine_tracker_data')) {
+          return { value: JSON.stringify([{ name: nfcName.replace('.md', ''), history: [] }]) };
+        }
+        return null;
+      }),
+    });
+
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Routines'];
+      if (uri === 'content://vault/root/TreNote/Routines') {
+        return [`content://vault/root/TreNote/Routines/${encodeURIComponent(nfdName)}`];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.readAsStringAsync as jest.Mock).mockResolvedValue(existingMd);
+    (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValue(undefined);
+
+    await exportAllDataToObsidian();
+
+    expect(FileSystem.StorageAccessFramework.createFileAsync).not.toHaveBeenCalled();
+  });
+
+  it('skips writeAsStringAsync in exportHealthDataToObsidian and exportBodyCompositionToObsidian when section is unchanged', async () => {
+    const healthMd = '## 📊 ヘルスデータレポート (2026-12-20)\n- 🚶 **歩数**: 5000 歩';
+    const bodyMd = [
+      '## ⚖️ 体組成＆筋肥大限界 (2026-12-20)',
+      '- ⚖️ **体重**: 70.0 kg',
+      '- 📉 **体脂肪率**: 15.0 %',
+      '- 💪 **除脂肪体重 (LBM)**: 59.5 kg',
+      '- 🧬 **骨格筋量**: 34.0 kg',
+      '- 🏷️ **算出元**: manual',
+    ].join('\n');
+
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') {
+        return ['content://vault/root/TreNote/Health', 'content://vault/root/TreNote/Daily'];
+      }
+      if (uri === 'content://vault/root/TreNote/Health') {
+        return ['content://vault/root/TreNote/Health/2026-12-20_health.md'];
+      }
+      if (uri === 'content://vault/root/TreNote/Daily') {
+        return ['content://vault/root/TreNote/Daily/TreNote_2026-12-20.md'];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.readAsStringAsync as jest.Mock)
+      .mockResolvedValueOnce(healthMd)
+      .mockResolvedValueOnce(bodyMd);
+
+    const healthOk = await exportHealthDataToObsidian({ date: '2026-12-20' } as any);
+    const bodyOk = await exportBodyCompositionToObsidian(sampleBodyLog);
+
+    expect(healthOk).toBe(true);
+    expect(bodyOk).toBe(true);
+    expect(FileSystem.StorageAccessFramework.writeAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('serializes concurrent exportHealthDataToObsidian calls to prevent duplicate createFileAsync', async () => {
+    const createdFiles: string[] = [];
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Health'];
+      if (uri === 'content://vault/root/TreNote/Health') {
+        // 遅延を入れて並列呼び出し時の競合を再現
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return [...createdFiles];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => {
+        const uri = `${parent}/${name}`;
+        createdFiles.push(uri);
+        return uri;
+      }
+    );
+    (FileSystem.StorageAccessFramework.readAsStringAsync as jest.Mock).mockResolvedValue(
+      '## 📊 ヘルスデータレポート (2026-12-20)\n- 🚶 **歩数**: 5000 歩'
+    );
+    (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValue(undefined);
+
+    const [ok1, ok2] = await Promise.all([
+      exportHealthDataToObsidian({ date: '2026-12-20' } as any),
+      exportHealthDataToObsidian({ date: '2026-12-20' } as any),
+    ]);
+
+    expect(ok1).toBe(true);
+    expect(ok2).toBe(true);
+    expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledTimes(1);
+    expect(FileSystem.StorageAccessFramework.writeAsStringAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes numbered duplicate file created by SAF without writing content and records error', async () => {
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Health'];
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockResolvedValueOnce(
+      'content://vault/root/TreNote/Health/2026-12-20_health%20(1).md'
+    );
+
+    const ok = await exportHealthDataToObsidian({ date: '2026-12-20' } as any);
+
+    expect(ok).toBe(false);
+    expect(FileSystem.StorageAccessFramework.writeAsStringAsync).not.toHaveBeenCalled();
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
+      'content://vault/root/TreNote/Health/2026-12-20_health%20(1).md',
+      { idempotent: true }
+    );
+    expect(mockSaveSetting).toHaveBeenCalledWith('obsidian_last_sync_status', 'error');
+    expect(mockSaveSetting).toHaveBeenCalledWith(
+      'obsidian_last_sync_error',
+      expect.stringContaining('重複作成')
+    );
+  });
+
+  it('does not fallback-copy to vault root when writing an already-found file fails', async () => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    (getDB as jest.Mock).mockReturnValue({
+      getAllAsync: jest.fn(async (sql: string) => {
+        if (sql.includes('water_logs')) return [{ date: todayStr, timestamp: Date.now(), amount: 300, caffeine: 0 }];
+        return [];
+      }),
+      getFirstAsync: jest.fn(async () => null),
+    });
+
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Daily'];
+      if (uri === 'content://vault/root/TreNote/Daily') {
+        return [`content://vault/root/TreNote/Daily/TreNote_${todayStr}.md`];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.makeDirectoryAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+    (FileSystem.StorageAccessFramework.readAsStringAsync as jest.Mock).mockRejectedValue(
+      new Error('EACCES: read failed')
+    );
+
+    const result = await syncLifelogToObsidianWithResult(true);
+
+    expect(result.status).toBe('error');
+    const createCalls = (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mock.calls;
+    const rootFallbackCalls = createCalls.filter((c) => c[0] === 'content://vault/root');
+    expect(rootFallbackCalls).toHaveLength(0);
   });
 });

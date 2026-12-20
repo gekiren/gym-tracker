@@ -224,6 +224,7 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
         `🍽️ 食事・栄養 (${prefix}${settings?.folderNutrition}): ${d.nutritionCount}件\n` +
         `📊 ヘルス (${prefix}${settings?.folderHealth})\n\n` +
         `総出力ファイル数: ${res.successCount}件` +
+        (res.skippedCount > 0 ? ` / 変更なしスキップ: ${res.skippedCount}件` : '') +
         (res.failCount > 0 ? ` (失敗: ${res.failCount}件)` : '');
       Alert.alert('完了', msg);
     } catch (e: any) {
