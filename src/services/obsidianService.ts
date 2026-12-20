@@ -430,6 +430,48 @@ export const getOrCreateSubfolderUri = async (
 };
 
 /**
+ * サブフォルダURIを厳密に取得・作成する（失敗時は親フォルダへフォールバックせず例外を送出）
+ */
+const ensureStrictSubfolderUri = async (
+  parentUri: string,
+  folderName: string
+): Promise<string> => {
+  if (!parentUri) {
+    throw new Error('保存先フォルダが設定されていません。保存先フォルダを選択してください。');
+  }
+  const cleanName = (folderName || '').trim().replace(/[\/\\?%*:|"<>]/g, '');
+  if (!cleanName) return parentUri;
+
+  const dirMap = await readDirectoryMap(parentUri);
+  const existingUri = dirMap.get(normalizeFileKey(cleanName));
+  if (existingUri) {
+    return existingUri;
+  }
+  const newDirectoryUri = await FileSystem.StorageAccessFramework.makeDirectoryAsync(parentUri, cleanName);
+  setCachedDirectoryEntry(parentUri, getBasenameFromUri(newDirectoryUri) || cleanName, newDirectoryUri);
+  setCachedDirectoryEntry(parentUri, cleanName, newDirectoryUri);
+  return newDirectoryUri;
+};
+
+/**
+ * 日別ノート保存用の YYYY/MM サブフォルダURIを取得・作成する
+ */
+export const getDateSubfolderUri = async (
+  categoryFolderUri: string,
+  dateStr: string
+): Promise<string> => {
+  if (!categoryFolderUri) return '';
+  const iso = normalizeToDateISO(dateStr) || (dateStr || '').trim();
+  const match = iso.match(/^(\d{4})-(\d{2})-\d{2}$/);
+  if (!match) {
+    return categoryFolderUri;
+  }
+  const [, year, month] = match;
+  const yearUri = await ensureStrictSubfolderUri(categoryFolderUri, year);
+  return await ensureStrictSubfolderUri(yearUri, month);
+};
+
+/**
  * Vaultルート配下のベース親フォルダ（デフォルト: TreNote）のURIを取得、無ければ自動作成して返す
  * vaultFolderName が空文字列または未設定の場合は Vault ルートURIをそのまま返す
  */
@@ -763,18 +805,41 @@ export const exportAllRoutinesToVault = async (routineFolderUri: string, vaultUr
   return res.ok;
 };
 
+const collectHealthDatesFromMap = (dirMap: Map<string, string>, dates: Set<string>): void => {
+  for (const key of dirMap.keys()) {
+    const match = key.match(/^(\d{4}-\d{2}-\d{2})_health\.md$/i);
+    if (match) {
+      dates.add(match[1]);
+    }
+  }
+};
+
 /**
  * Health フォルダに存在する日付セット (YYYY-MM-DD) を取得するヘルパー
+ * 旧フラット配置 (Health/YYYY-MM-DD_health.md) と新階層配置 (Health/YYYY/MM/YYYY-MM-DD_health.md) の両方を検出
  */
 const getExistingHealthDates = async (healthFolderUri: string): Promise<Set<string>> => {
   const dates = new Set<string>();
   if (!healthFolderUri) return dates;
   try {
-    const dirMap = await readDirectoryMap(healthFolderUri);
-    for (const key of dirMap.keys()) {
-      const match = key.match(/^(\d{4}-\d{2}-\d{2})_health\.md$/i);
-      if (match) {
-        dates.add(match[1]);
+    const rootMap = await readDirectoryMap(healthFolderUri);
+    collectHealthDatesFromMap(rootMap, dates);
+
+    for (const [entryKey, entryUri] of rootMap.entries()) {
+      if (!/^\d{4}$/.test(entryKey)) continue;
+      try {
+        const yearMap = await readDirectoryMap(entryUri);
+        for (const [monthKey, monthUri] of yearMap.entries()) {
+          if (!/^(0[1-9]|1[0-2])$/.test(monthKey)) continue;
+          try {
+            const monthMap = await readDirectoryMap(monthUri);
+            collectHealthDatesFromMap(monthMap, dates);
+          } catch (monthErr) {
+            console.warn(`Failed to read health month folder '${entryKey}/${monthKey}':`, monthErr);
+          }
+        }
+      } catch (yearErr) {
+        console.warn(`Failed to read health year folder '${entryKey}':`, yearErr);
       }
     }
   } catch (e) {
@@ -855,9 +920,10 @@ export const exportWorkoutToObsidian = async (workoutId: number): Promise<boolea
 
       // 1. 個別筋トレノートのエクスポート (exportWorkouts が true かつ append 以外)
       if (useWorkoutEmbeds) {
+        const workoutsMonthUri = await getDateSubfolderUri(workoutsFolderUri, dateOnly);
         const workoutMd = formatWorkoutToObsidianMarkdown(workoutData, dayData);
         const fileName = buildWorkoutObsidianNoteName(workoutData, true, dateOnly);
-        success = await writeOrAppendFileToVault(workoutsFolderUri, fileName, workoutMd, false, settings.vaultUri);
+        success = await writeOrAppendFileToVault(workoutsMonthUri, fileName, workoutMd, false, settings.vaultUri);
       }
 
       // 2. 種目ノートのエクスポート (exportExercises が true)
@@ -888,9 +954,10 @@ export const exportWorkoutToObsidian = async (workoutId: number): Promise<boolea
         }
       );
 
+      const dailyMonthUri = await getDateSubfolderUri(dailyFolderUri, dateOnly);
       const dailyFileName = settings.exportMode === 'append' ? `${dateOnly}.md` : `TreNote_${dateOnly}.md`;
       const dailyWriteResult = await writeOrAppendFileToVaultResult(
-        dailyFolderUri,
+        dailyMonthUri,
         dailyFileName,
         dailyMd,
         settings.exportMode === 'append',
@@ -932,13 +999,7 @@ export const syncLifelogToObsidianWithResult = async (
       const dayData = await fetchDayLifelogData(todayStr, settings);
 
       const baseUri = await getBaseFolderUri(settings);
-      const workoutsFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderWorkouts);
-      const waterFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderWater);
-      const timeFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderTime);
-      const habitsFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderHabits);
-      const nutritionFolderUri = settings.exportNutrition ? await getOrCreateSubfolderUri(baseUri, settings.folderNutrition) : '';
       const healthFolderUri = settings.exportHealth ? await getOrCreateSubfolderUri(baseUri, settings.folderHealth) : '';
-      const dailyFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderDaily);
       const existingHealthDates = settings.exportHealth ? await getExistingHealthDates(healthFolderUri) : new Set<string>();
       const hasHealthFile = settings.exportHealth && existingHealthDates.has(todayStr);
 
@@ -948,27 +1009,33 @@ export const syncLifelogToObsidianWithResult = async (
       // ワークアウト個別詳細ノートの書き出し (埋め込み参照のリンク切れを防止)
       if (useWorkoutEmbeds && dayData.workouts.length > 0) {
         hasAnyData = true;
+        const workoutsFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderWorkouts);
+        const workoutsMonthUri = await getDateSubfolderUri(workoutsFolderUri, todayStr);
         for (const workoutData of dayData.workouts) {
           const workoutMd = formatWorkoutToObsidianMarkdown(workoutData, dayData);
           const fileName = buildWorkoutObsidianNoteName(workoutData, true, todayStr);
-          await writeOrAppendFileToVault(workoutsFolderUri, fileName, workoutMd, false, settings.vaultUri);
+          await writeOrAppendFileToVault(workoutsMonthUri, fileName, workoutMd, false, settings.vaultUri);
         }
       }
 
       // 個別カテゴリフォルダへの保存 (水・時間・習慣)
       if (settings.exportWater && dayData.waterLogs.length > 0) {
         hasAnyData = true;
+        const waterFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderWater);
+        const waterMonthUri = await getDateSubfolderUri(waterFolderUri, todayStr);
         const totalWater = dayData.waterLogs.reduce((sum, item) => sum + (item.amount || 0), 0);
         let waterMd = `# 💧 水分補給ログ (${todayStr})\n\n- **合計**: ${totalWater} ml\n\n| Time | Amount | Caffeine |\n|---|---|---|\n`;
         dayData.waterLogs.forEach((item) => {
           const time = item.timestamp ? format(new Date(item.timestamp), 'HH:mm') : '-';
           waterMd += `| ${time} | ${item.amount} ml | ${item.caffeine || 0} mg |\n`;
         });
-        await writeOrAppendFileToVault(waterFolderUri, `${todayStr}_water.md`, waterMd, false, settings.vaultUri);
+        await writeOrAppendFileToVault(waterMonthUri, `${todayStr}_water.md`, waterMd, false, settings.vaultUri);
       }
 
       if (settings.exportTime && dayData.timeLogs.length > 0) {
         hasAnyData = true;
+        const timeFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderTime);
+        const timeMonthUri = await getDateSubfolderUri(timeFolderUri, todayStr);
         const totalMins = dayData.timeLogs.reduce((sum, item) => sum + (item.duration_minutes != null ? item.duration_minutes : (item.duration_seconds ? Math.floor(item.duration_seconds / 60) : 0)), 0);
         let timeMd = `# ⏱ 時間管理ログ (${todayStr})\n\n- **総集中時間**: ${totalMins} 分\n\n| Activity | Duration | Notes |\n|---|---|---|\n`;
         dayData.timeLogs.forEach((item) => {
@@ -976,22 +1043,26 @@ export const syncLifelogToObsidianWithResult = async (
           const name = item.activity_name || item.category || item.name || '作業';
           timeMd += `| ${name} | ${mins} 分 | ${item.notes || '-'} |\n`;
         });
-        await writeOrAppendFileToVault(timeFolderUri, `${todayStr}_time.md`, timeMd, false, settings.vaultUri);
+        await writeOrAppendFileToVault(timeMonthUri, `${todayStr}_time.md`, timeMd, false, settings.vaultUri);
       }
 
       if (settings.exportHabits && dayData.habitLogs.length > 0) {
         hasAnyData = true;
+        const habitsFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderHabits);
+        const habitsMonthUri = await getDateSubfolderUri(habitsFolderUri, todayStr);
         let habitMd = `# ✅ 習慣カウンターログ (${todayStr})\n\n| Habit | Count |\n|---|---|\n`;
         dayData.habitLogs.forEach((h) => {
           habitMd += `| ${h.name} | ${h.count} 回 |\n`;
         });
-        await writeOrAppendFileToVault(habitsFolderUri, `${todayStr}_habits.md`, habitMd, false, settings.vaultUri);
+        await writeOrAppendFileToVault(habitsMonthUri, `${todayStr}_habits.md`, habitMd, false, settings.vaultUri);
       }
 
       if (settings.exportNutrition && dayData.mealLogs && dayData.mealLogs.length > 0) {
         hasAnyData = true;
+        const nutritionFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderNutrition);
+        const nutritionMonthUri = await getDateSubfolderUri(nutritionFolderUri, todayStr);
         const nutritionMd = formatNutritionLogMarkdown(todayStr, dayData.mealLogs);
-        await writeOrAppendFileToVault(nutritionFolderUri, `${todayStr}_nutrition.md`, nutritionMd, false, settings.vaultUri);
+        await writeOrAppendFileToVault(nutritionMonthUri, `${todayStr}_nutrition.md`, nutritionMd, false, settings.vaultUri);
       }
 
       if (dayData.workouts.length > 0 || (dayData.routineLogs && dayData.routineLogs.length > 0) || dayData.bodyCompositionLog || hasHealthFile) {
@@ -1017,9 +1088,11 @@ export const syncLifelogToObsidianWithResult = async (
         }
       );
 
+      const dailyFolderUri = await getOrCreateSubfolderUri(baseUri, settings.folderDaily);
+      const dailyMonthUri = await getDateSubfolderUri(dailyFolderUri, todayStr);
       const fileName = settings.exportMode === 'append' ? `${todayStr}.md` : `TreNote_${todayStr}.md`;
       const writeResult = await writeOrAppendFileToVaultResult(
-        dailyFolderUri,
+        dailyMonthUri,
         fileName,
         dailyMd,
         settings.exportMode === 'append',
@@ -1242,27 +1315,30 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
 
         const useWorkoutEmbeds = settings.exportWorkouts && settings.exportMode !== 'append';
 
-        if (useWorkoutEmbeds) {
+        if (useWorkoutEmbeds && dayData.workouts.length > 0) {
+          const workoutsMonthUri = await getDateSubfolderUri(workoutsFolderUri, dateStr);
           for (const workoutData of dayData.workouts) {
             const workoutMd = formatWorkoutToObsidianMarkdown(workoutData, dayData);
             const fileName = buildWorkoutObsidianNoteName(workoutData, true, dateStr);
-            const res = await writeOrAppendFileToVaultResult(workoutsFolderUri, fileName, workoutMd, false, settings.vaultUri);
+            const res = await writeOrAppendFileToVaultResult(workoutsMonthUri, fileName, workoutMd, false, settings.vaultUri);
             recordResult(res, () => { workoutsCount++; });
           }
         }
 
         if (settings.exportWater && dayData.waterLogs.length > 0) {
+          const waterMonthUri = await getDateSubfolderUri(waterFolderUri, dateStr);
           const totalWater = dayData.waterLogs.reduce((sum, item) => sum + (item.amount || 0), 0);
           let waterMd = `# 💧 水分補給ログ (${dateStr})\n\n- **合計**: ${totalWater} ml\n\n| Time | Amount | Caffeine |\n|---|---|---|\n`;
           dayData.waterLogs.forEach((item) => {
             const time = item.timestamp ? format(new Date(item.timestamp), 'HH:mm') : '-';
             waterMd += `| ${time} | ${item.amount} ml | ${item.caffeine || 0} mg |\n`;
           });
-          const res = await writeOrAppendFileToVaultResult(waterFolderUri, `${dateStr}_water.md`, waterMd, false, settings.vaultUri);
+          const res = await writeOrAppendFileToVaultResult(waterMonthUri, `${dateStr}_water.md`, waterMd, false, settings.vaultUri);
           recordResult(res, () => { waterCount++; });
         }
 
         if (settings.exportTime && dayData.timeLogs.length > 0) {
+          const timeMonthUri = await getDateSubfolderUri(timeFolderUri, dateStr);
           const totalMins = dayData.timeLogs.reduce((sum, item) => sum + (item.duration_minutes != null ? item.duration_minutes : (item.duration_seconds ? Math.floor(item.duration_seconds / 60) : 0)), 0);
           let timeMd = `# ⏱ 時間管理ログ (${dateStr})\n\n- **総集中時間**: ${totalMins} 分\n\n| Activity | Duration | Notes |\n|---|---|---|\n`;
           dayData.timeLogs.forEach((item) => {
@@ -1270,22 +1346,24 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
             const name = item.activity_name || item.category || item.name || '作業';
             timeMd += `| ${name} | ${mins} 分 | ${item.notes || '-'} |\n`;
           });
-          const res = await writeOrAppendFileToVaultResult(timeFolderUri, `${dateStr}_time.md`, timeMd, false, settings.vaultUri);
+          const res = await writeOrAppendFileToVaultResult(timeMonthUri, `${dateStr}_time.md`, timeMd, false, settings.vaultUri);
           recordResult(res, () => { timeCount++; });
         }
 
         if (settings.exportHabits && dayData.habitLogs.length > 0) {
+          const habitsMonthUri = await getDateSubfolderUri(habitsFolderUri, dateStr);
           let habitMd = `# ✅ 習慣カウンターログ (${dateStr})\n\n| Habit | Count |\n|---|---|\n`;
           dayData.habitLogs.forEach((h) => {
             habitMd += `| ${h.name} | ${h.count} 回 |\n`;
           });
-          const res = await writeOrAppendFileToVaultResult(habitsFolderUri, `${dateStr}_habits.md`, habitMd, false, settings.vaultUri);
+          const res = await writeOrAppendFileToVaultResult(habitsMonthUri, `${dateStr}_habits.md`, habitMd, false, settings.vaultUri);
           recordResult(res, () => { habitsCount++; });
         }
 
         if (settings.exportNutrition && dayData.mealLogs && dayData.mealLogs.length > 0) {
+          const nutritionMonthUri = await getDateSubfolderUri(nutritionFolderUri, dateStr);
           const nutritionMd = formatNutritionLogMarkdown(dateStr, dayData.mealLogs);
-          const res = await writeOrAppendFileToVaultResult(nutritionFolderUri, `${dateStr}_nutrition.md`, nutritionMd, false, settings.vaultUri);
+          const res = await writeOrAppendFileToVaultResult(nutritionMonthUri, `${dateStr}_nutrition.md`, nutritionMd, false, settings.vaultUri);
           recordResult(res, () => { nutritionCount++; });
         }
 
@@ -1304,9 +1382,10 @@ export const exportAllDataToObsidian = async (): Promise<ObsidianExportResult> =
           }
         );
 
+        const dailyMonthUri = await getDateSubfolderUri(dailyFolderUri, dateStr);
         const dailyFileName = settings.exportMode === 'append' ? `${dateStr}.md` : `TreNote_${dateStr}.md`;
         const dailyRes = await writeOrAppendFileToVaultResult(
-          dailyFolderUri,
+          dailyMonthUri,
           dailyFileName,
           dailyMd,
           settings.exportMode === 'append',
@@ -1429,11 +1508,12 @@ export const exportHealthDataToObsidian = async (
       const targetFolder = subFolderOverride || settings.folderHealth;
       const healthFolderUri = await getOrCreateSubfolderUri(baseUri, targetFolder);
       const dateStr = healthData.date;
+      const healthMonthUri = await getDateSubfolderUri(healthFolderUri, dateStr);
       const fileName = `${dateStr}_health.md`;
 
       const sectionHeader = '## 📊 ヘルスデータレポート';
       const newContent = formatHealthDataToMarkdown(healthData);
-      const res = await writeOrMergeSectionFileResult(healthFolderUri, fileName, sectionHeader, newContent);
+      const res = await writeOrMergeSectionFileResult(healthMonthUri, fileName, sectionHeader, newContent);
       if (!res.ok) {
         await recordObsidianSyncError(res.error);
         return false;
@@ -1466,6 +1546,7 @@ export const exportBodyCompositionToObsidian = async (
       const targetFolder = subFolderOverride || settings.folderDaily;
       const dailyFolderUri = await getOrCreateSubfolderUri(baseUri, targetFolder);
       const dateStr = log.date;
+      const dailyMonthUri = await getDateSubfolderUri(dailyFolderUri, dateStr);
       const fileName = settings.exportMode === 'append' ? `${dateStr}.md` : `TreNote_${dateStr}.md`;
 
       const sectionHeader = '## ⚖️ 体組成＆筋肥大限界';
@@ -1481,7 +1562,7 @@ export const exportBodyCompositionToObsidian = async (
       if (log.memo) lines.push(`- 📝 **メモ**: ${log.memo}`);
 
       const newContent = lines.join('\n');
-      const res = await writeOrMergeSectionFileResult(dailyFolderUri, fileName, sectionHeader, newContent);
+      const res = await writeOrMergeSectionFileResult(dailyMonthUri, fileName, sectionHeader, newContent);
       if (!res.ok) {
         await recordObsidianSyncError(res.error);
         return false;

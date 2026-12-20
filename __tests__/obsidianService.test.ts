@@ -265,12 +265,15 @@ describe('obsidianService - platform guards and exportBodyComposition setting', 
   });
 
   it('writes circumferences and source label in exportBodyCompositionToObsidian', async () => {
-    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock)
-      .mockResolvedValueOnce(['content://vault/root/TreNote'])
-      .mockResolvedValueOnce(['content://vault/root/TreNote/Daily'])
-      .mockResolvedValueOnce([]);
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Daily'];
+      if (uri === 'content://vault/root/TreNote/Daily') return ['content://vault/root/TreNote/Daily/2026'];
+      if (uri === 'content://vault/root/TreNote/Daily/2026') return ['content://vault/root/TreNote/Daily/2026/12'];
+      return [];
+    });
     (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockResolvedValueOnce(
-      'content://vault/root/TreNote/Daily/TreNote_2026-12-13.md'
+      'content://vault/root/TreNote/Daily/2026/12/TreNote_2026-12-13.md'
     );
     (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValueOnce(undefined);
 
@@ -287,6 +290,11 @@ describe('obsidianService - platform guards and exportBodyComposition setting', 
     });
 
     expect(ok).toBe(true);
+    expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledWith(
+      'content://vault/root/TreNote/Daily/2026/12',
+      'TreNote_2026-12-13.md',
+      'text/markdown'
+    );
     const writtenText = (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mock.calls[0]?.[1] as string;
     expect(writtenText).toContain('## ⚖️ 体組成＆筋肥大限界 (2026-12-13)');
     expect(writtenText).toContain('- 📏 **身長**: 175 cm');
@@ -445,8 +453,10 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
       if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
       if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Water'];
-      if (uri === 'content://vault/root/TreNote/Water') {
-        return [`content://vault/root/TreNote/Water/${todayStr}_water.md`];
+      if (uri === 'content://vault/root/TreNote/Water') return ['content://vault/root/TreNote/Water/2026'];
+      if (uri === 'content://vault/root/TreNote/Water/2026') return ['content://vault/root/TreNote/Water/2026/12'];
+      if (uri === 'content://vault/root/TreNote/Water/2026/12') {
+        return [`content://vault/root/TreNote/Water/2026/12/${todayStr}_water.md`];
       }
       return [];
     });
@@ -468,6 +478,11 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     );
     expect(waterWrites).toHaveLength(0);
     expect(FileSystem.StorageAccessFramework.writeAsStringAsync).toHaveBeenCalledTimes(1); // daily note only
+    expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledWith(
+      'content://vault/root/TreNote/Daily/2026/12',
+      `TreNote_${todayStr}.md`,
+      'text/markdown'
+    );
   });
 
   it('writes existing file only when content differs', async () => {
@@ -485,8 +500,10 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
       if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
       if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Water'];
-      if (uri === 'content://vault/root/TreNote/Water') {
-        return [`content://vault/root/TreNote/Water/${todayStr}_water.md`];
+      if (uri === 'content://vault/root/TreNote/Water') return ['content://vault/root/TreNote/Water/2026'];
+      if (uri === 'content://vault/root/TreNote/Water/2026') return ['content://vault/root/TreNote/Water/2026/12'];
+      if (uri === 'content://vault/root/TreNote/Water/2026/12') {
+        return [`content://vault/root/TreNote/Water/2026/12/${todayStr}_water.md`];
       }
       return [];
     });
@@ -572,11 +589,15 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
       if (uri === 'content://vault/root/TreNote') {
         return ['content://vault/root/TreNote/Health', 'content://vault/root/TreNote/Daily'];
       }
-      if (uri === 'content://vault/root/TreNote/Health') {
-        return ['content://vault/root/TreNote/Health/2026-12-20_health.md'];
+      if (uri === 'content://vault/root/TreNote/Health') return ['content://vault/root/TreNote/Health/2026'];
+      if (uri === 'content://vault/root/TreNote/Health/2026') return ['content://vault/root/TreNote/Health/2026/12'];
+      if (uri === 'content://vault/root/TreNote/Health/2026/12') {
+        return ['content://vault/root/TreNote/Health/2026/12/2026-12-20_health.md'];
       }
-      if (uri === 'content://vault/root/TreNote/Daily') {
-        return ['content://vault/root/TreNote/Daily/TreNote_2026-12-20.md'];
+      if (uri === 'content://vault/root/TreNote/Daily') return ['content://vault/root/TreNote/Daily/2026'];
+      if (uri === 'content://vault/root/TreNote/Daily/2026') return ['content://vault/root/TreNote/Daily/2026/12'];
+      if (uri === 'content://vault/root/TreNote/Daily/2026/12') {
+        return ['content://vault/root/TreNote/Daily/2026/12/TreNote_2026-12-20.md'];
       }
       return [];
     });
@@ -597,7 +618,9 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
       if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
       if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Health'];
-      if (uri === 'content://vault/root/TreNote/Health') {
+      if (uri === 'content://vault/root/TreNote/Health') return ['content://vault/root/TreNote/Health/2026'];
+      if (uri === 'content://vault/root/TreNote/Health/2026') return ['content://vault/root/TreNote/Health/2026/12'];
+      if (uri === 'content://vault/root/TreNote/Health/2026/12') {
         // 遅延を入れて並列呼び出し時の競合を再現
         await new Promise((resolve) => setTimeout(resolve, 10));
         return [...createdFiles];
@@ -624,6 +647,11 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     expect(ok1).toBe(true);
     expect(ok2).toBe(true);
     expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledTimes(1);
+    expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledWith(
+      'content://vault/root/TreNote/Health/2026/12',
+      '2026-12-20_health.md',
+      'text/markdown'
+    );
     expect(FileSystem.StorageAccessFramework.writeAsStringAsync).toHaveBeenCalledTimes(1);
   });
 
@@ -631,10 +659,12 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
       if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
       if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Health'];
+      if (uri === 'content://vault/root/TreNote/Health') return ['content://vault/root/TreNote/Health/2026'];
+      if (uri === 'content://vault/root/TreNote/Health/2026') return ['content://vault/root/TreNote/Health/2026/12'];
       return [];
     });
     (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockResolvedValueOnce(
-      'content://vault/root/TreNote/Health/2026-12-20_health%20(1).md'
+      'content://vault/root/TreNote/Health/2026/12/2026-12-20_health%20(1).md'
     );
 
     const ok = await exportHealthDataToObsidian({ date: '2026-12-20' } as any);
@@ -642,7 +672,7 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     expect(ok).toBe(false);
     expect(FileSystem.StorageAccessFramework.writeAsStringAsync).not.toHaveBeenCalled();
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'content://vault/root/TreNote/Health/2026-12-20_health%20(1).md',
+      'content://vault/root/TreNote/Health/2026/12/2026-12-20_health%20(1).md',
       { idempotent: true }
     );
     expect(mockSaveSetting).toHaveBeenCalledWith('obsidian_last_sync_status', 'error');
@@ -654,6 +684,7 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
 
   it('does not fallback-copy to vault root when writing an already-found file fails', async () => {
     const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const [year, month] = todayStr.split('-');
     (getDB as jest.Mock).mockReturnValue({
       getAllAsync: jest.fn(async (sql: string) => {
         if (sql.includes('water_logs')) return [{ date: todayStr, timestamp: Date.now(), amount: 300, caffeine: 0 }];
@@ -665,8 +696,12 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
       if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
       if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Daily'];
-      if (uri === 'content://vault/root/TreNote/Daily') {
-        return [`content://vault/root/TreNote/Daily/TreNote_${todayStr}.md`];
+      if (uri === 'content://vault/root/TreNote/Daily') return [`content://vault/root/TreNote/Daily/${year}`];
+      if (uri === `content://vault/root/TreNote/Daily/${year}`) {
+        return [`content://vault/root/TreNote/Daily/${year}/${month}`];
+      }
+      if (uri === `content://vault/root/TreNote/Daily/${year}/${month}`) {
+        return [`content://vault/root/TreNote/Daily/${year}/${month}/TreNote_${todayStr}.md`];
       }
       return [];
     });
@@ -686,5 +721,81 @@ describe('obsidianService - deduplication, diff-skip, and lock serialization', (
     const createCalls = (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mock.calls;
     const rootFallbackCalls = createCalls.filter((c) => c[0] === 'content://vault/root');
     expect(rootFallbackCalls).toHaveLength(0);
+  });
+
+  it('detects both legacy flat and YYYY/MM nested health notes in exportAllDataToObsidian', async () => {
+    (getDB as jest.Mock).mockReturnValue({
+      getAllAsync: jest.fn(async () => []),
+      getFirstAsync: jest.fn(async () => null),
+    });
+
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') {
+        return ['content://vault/root/TreNote/Health', 'content://vault/root/TreNote/Daily'];
+      }
+      if (uri === 'content://vault/root/TreNote/Health') {
+        return [
+          'content://vault/root/TreNote/Health/2026-11-09_health.md',
+          'content://vault/root/TreNote/Health/2026',
+        ];
+      }
+      if (uri === 'content://vault/root/TreNote/Health/2026') {
+        return ['content://vault/root/TreNote/Health/2026/12'];
+      }
+      if (uri === 'content://vault/root/TreNote/Health/2026/12') {
+        return ['content://vault/root/TreNote/Health/2026/12/2026-12-20_health.md'];
+      }
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.makeDirectoryAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+    (FileSystem.StorageAccessFramework.createFileAsync as jest.Mock).mockImplementation(
+      async (parent: string, name: string) => `${parent}/${name}`
+    );
+    (FileSystem.StorageAccessFramework.writeAsStringAsync as jest.Mock).mockResolvedValue(undefined);
+
+    const res = await exportAllDataToObsidian();
+
+    expect(res.failCount).toBe(0);
+    expect(res.details.dailyCount).toBe(2);
+    expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledWith(
+      'content://vault/root/TreNote/Daily/2026/11',
+      'TreNote_2026-11-09.md',
+      'text/markdown'
+    );
+    expect(FileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledWith(
+      'content://vault/root/TreNote/Daily/2026/12',
+      'TreNote_2026-12-20.md',
+      'text/markdown'
+    );
+    const readDirCalls = (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mock.calls.map(
+      (c) => String(c[0])
+    );
+    expect(readDirCalls).not.toContain('content://vault/root/TreNote/Health/2026-11-09_health.md');
+  });
+
+  it('records error and does not write flat file when YYYY/MM subfolder creation fails', async () => {
+    (FileSystem.StorageAccessFramework.readDirectoryAsync as jest.Mock).mockImplementation(async (uri: string) => {
+      if (uri === 'content://vault/root') return ['content://vault/root/TreNote'];
+      if (uri === 'content://vault/root/TreNote') return ['content://vault/root/TreNote/Health'];
+      if (uri === 'content://vault/root/TreNote/Health') return [];
+      return [];
+    });
+    (FileSystem.StorageAccessFramework.makeDirectoryAsync as jest.Mock).mockRejectedValueOnce(
+      new Error('Permission denied creating year folder')
+    );
+
+    const ok = await exportHealthDataToObsidian({ date: '2026-12-20' } as any);
+
+    expect(ok).toBe(false);
+    expect(FileSystem.StorageAccessFramework.createFileAsync).not.toHaveBeenCalled();
+    expect(FileSystem.StorageAccessFramework.writeAsStringAsync).not.toHaveBeenCalled();
+    expect(mockSaveSetting).toHaveBeenCalledWith('obsidian_last_sync_status', 'error');
+    expect(mockSaveSetting).toHaveBeenCalledWith(
+      'obsidian_last_sync_error',
+      expect.stringContaining('Permission denied creating year folder')
+    );
   });
 });

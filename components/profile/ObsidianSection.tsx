@@ -272,7 +272,7 @@ export const ObsidianSection: React.FC<ObsidianSectionProps> = ({ t }) => {
       </View>
 
       <Text style={styles.description}>
-        筋トレや水分、時間管理、食事などのログを、お使いの Obsidian Vault に Markdown ノートとして自動連携・蓄積します。
+        筋トレや水分、時間管理、食事などのログを、お使いの Obsidian Vault に Markdown ノートとして自動連携・蓄積します。日別ノートは YYYY/MM フォルダに自動整理されます。
       </Text>
 
       {!isAndroid ? (
