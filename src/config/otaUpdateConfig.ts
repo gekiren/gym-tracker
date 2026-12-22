@@ -11,19 +11,19 @@ export interface OTAUpdateConfig {
 }
 
 export const CURRENT_OTA_CONFIG: OTAUpdateConfig = {
-  version: '2.3.105',
+  version: '2.3.106',
   title: {
-    ja: '🗂️ Obsidian日別ノートの年/月（YYYY/MM）階層整理に対応',
-    en: '🗂️ YYYY/MM Folder Organization for Obsidian Daily Notes',
+    ja: '🔄 GoogleドライブAI連携の同期整合性と自動回復を強化',
+    en: '🔄 Improved Google Drive AI Sync Consistency & Auto-Recovery',
   },
   notes: {
     ja: [
-      'デイリー・ワークアウト・Health・水分・時間・習慣・食事の日別ノートを YYYY/MM フォルダ階層に自動保存するようにしました。',
-      '種目・ルーティン・AIプロフィールはこれまで通りルート直下で管理し、既存のフラット配置Healthノートも埋め込みリンク対象として引き続き認識します。',
+      'trainer_context_summary.md と app_records_export.json に共通のスナップショットID・更新リビジョン・対象期間・最新ワークアウト日を付与し、同一時点のデータから同期されるようにしました。',
+      'オフラインや片側アップロード失敗、アプリ再起動、日付変更後も自動で再試行・整合性回復を行うようにし、体組成更新・目標設定・Health Connect水分取り込み等の変更通知漏れも解消しました。',
     ],
     en: [
-      'Organized daily Obsidian exports (Daily, Workouts, Health, Water, Time, Habits, Nutrition) into YYYY/MM subfolders.',
-      'Exercises, Routines, and AI Profile remain flat, and legacy flat Health notes continue to be detected for daily note embeds.',
+      'Added shared snapshotId, revision, date period, and latest workout date metadata to both trainer_context_summary.md and app_records_export.json so they always reflect the same snapshot.',
+      'Persisted dirty/retry state across offline errors, partial upload failures, app restarts, and date rollovers, and fixed missing sync triggers for body updates, goals, and Health Connect hydration imports.',
     ],
   },
 };
