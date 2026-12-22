@@ -1,5 +1,6 @@
 import { getDB } from '../connection';
 import { WaterLog, TimeLog, HabitItem, HabitLog, WorkoutRow, WorkoutExerciseRow, WorkoutSetRow } from '../types';
+import { triggerDebouncedDriveUpload } from '../../services/googleDrive/driveSyncTrigger';
 
 // 1. 水分管理 (Water Logs)
 export const getWaterLogs = async (date: string): Promise<WaterLog[]> => {
@@ -59,6 +60,7 @@ export const setWaterGoal = async (goal: number): Promise<void> => {
     "INSERT OR REPLACE INTO settings (key, value) VALUES ('water_goal', ?)",
     [String(goal)]
   );
+  triggerDebouncedDriveUpload('water_goal_update', 8000);
 };
 
 export const getCaffeineLimit = async (): Promise<number> => {
@@ -80,6 +82,7 @@ export const setCaffeineLimit = async (limit: number): Promise<void> => {
     "INSERT OR REPLACE INTO settings (key, value) VALUES ('caffeine_limit', ?)",
     [String(limit)]
   );
+  triggerDebouncedDriveUpload('caffeine_limit_update', 8000);
 };
 
 export const getSettingValue = async (key: string): Promise<string | null> => {

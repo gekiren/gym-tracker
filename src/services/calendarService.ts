@@ -435,6 +435,9 @@ export async function importGoogleCalendarPlans(
       [JSON.stringify(settings)]
     );
 
+    const { triggerDebouncedDriveUpload } = await import('./googleDrive/driveSyncTrigger');
+    triggerDebouncedDriveUpload('google_calendar_import', 8000);
+
     return { success: true, count: importedPlans.length, allPlans: mergedPlans };
   } catch (e) {
     console.error('[calendarService] importGoogleCalendarPlans error:', e);

@@ -722,6 +722,8 @@ export const importHydrationFromHealthConnect = async (dateISO?: string): Promis
     }
 
     if (importedCount > 0) {
+      const { triggerDebouncedDriveUpload } = await import('./googleDrive/driveSyncTrigger');
+      triggerDebouncedDriveUpload('health_connect_hydration_import', 8000);
       try {
         const { useLifelogStore } = await import('../store/lifelogStore');
         const currentDate = useLifelogStore.getState().currentDate;

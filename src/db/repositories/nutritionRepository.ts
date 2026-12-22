@@ -288,6 +288,7 @@ export const saveNutritionGoals = async (goals: NutritionGoals): Promise<void> =
       [NUTRITION_GOALS_KEY, JSON.stringify(goals)]
     );
   });
+  triggerDebouncedDriveUpload('nutrition_goals_update', 8000);
 };
 
 // ─── オートファジー設定 (autophagy_config) ──────────────

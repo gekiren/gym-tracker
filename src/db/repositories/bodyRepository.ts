@@ -139,7 +139,7 @@ export async function insertBodyLog(log: Omit<BodyCompositionLog, 'id'>): Promis
  */
 export async function updateBodyLog(log: BodyCompositionLog): Promise<void> {
   if (!log.id) return;
-  return withDBQueue(async (db) => {
+  await withDBQueue(async (db) => {
     await db.runAsync(
       `UPDATE body_composition_logs SET
         weight = ?,
@@ -174,7 +174,7 @@ export async function updateBodyLog(log: BodyCompositionLog): Promise<void> {
       ]
     );
   });
-  triggerDebouncedDriveUpload('body_update', 10000);
+  triggerDebouncedDriveUpload('body_update', 8000);
 }
 
 /**

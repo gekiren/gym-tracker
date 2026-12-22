@@ -1,9 +1,11 @@
 type TriggerFn = (reason: string, delayMs?: number) => void;
 type FlushFn = (reason?: string) => Promise<void>;
+type EnsureFreshFn = (reason?: string, options?: { bypassBackoff?: boolean }) => Promise<void>;
 type DisconnectFn = () => Promise<void>;
 
 let triggerHandler: TriggerFn | null = null;
 let flushHandler: FlushFn | null = null;
+let ensureFreshHandler: EnsureFreshFn | null = null;
 let disconnectHandler: DisconnectFn | null = null;
 let suppressionDepth = 0;
 
@@ -13,10 +15,14 @@ let suppressionDepth = 0;
 export function registerDriveSyncHandlers(handlers: {
   triggerDebounced: TriggerFn;
   flushPending: FlushFn;
+  ensureFresh?: EnsureFreshFn;
   disconnectDrive?: DisconnectFn;
 }) {
   triggerHandler = handlers.triggerDebounced;
   flushHandler = handlers.flushPending;
+  if (handlers.ensureFresh) {
+    ensureFreshHandler = handlers.ensureFresh;
+  }
   if (handlers.disconnectDrive) {
     disconnectHandler = handlers.disconnectDrive;
   }
@@ -52,6 +58,17 @@ export function triggerDebouncedDriveUpload(reason: string, delayMs: number = 10
 export async function flushPendingDriveUpload(reason: string = 'background'): Promise<void> {
   if (!flushHandler) return;
   await flushHandler(reason);
+}
+
+/**
+ * 起動・復帰・定期チェック時に未送信変更・片側遅延・日付変更を検出して同期を回復する
+ */
+export async function ensureFreshDriveUpload(
+  reason: string = 'foreground',
+  options?: { bypassBackoff?: boolean }
+): Promise<void> {
+  if (!ensureFreshHandler) return;
+  await ensureFreshHandler(reason, options);
 }
 
 /**

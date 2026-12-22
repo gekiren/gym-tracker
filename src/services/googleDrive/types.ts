@@ -15,6 +15,27 @@ export interface GoogleDriveSyncSettings {
   lastAppliedProposalId?: string;
   lastAppliedUpdatedAt?: string;
   lastError?: string;
+  // Persistent snapshot & recovery metadata (optional for backwards compatibility)
+  pendingUpload?: boolean;
+  pendingUploadReason?: string;
+  pendingUploadSince?: string;
+  sourceRevision?: number;
+  lastContentHash?: string;
+  lastGeneratedDate?: string;
+  lastSnapshotId?: string;
+  lastSnapshotExportedAt?: string;
+  lastSnapshotRevision?: number;
+  // Drive file ID cache & per-file uploaded snapshot tracking
+  recordsJsonFileId?: string;
+  summaryMdFileId?: string;
+  proposalsJsonFileId?: string;
+  guideMdFileId?: string;
+  recordsJsonUploadedSnapshotId?: string;
+  recordsJsonUploadedRevision?: number;
+  summaryMdUploadedSnapshotId?: string;
+  summaryMdUploadedRevision?: number;
+  retryCount?: number;
+  nextRetryAt?: string;
 }
 
 export const DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS: GoogleDriveSyncSettings = {

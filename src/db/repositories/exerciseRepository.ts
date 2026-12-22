@@ -1,6 +1,7 @@
 import { getDB } from '../connection';
 import { invalidateExerciseDetailCache } from '../exerciseDetailCache';
 import { PRESET_EXERCISES, PRESET_EXERCISE_NAMES, PRESET_ROUTINES } from '../constants';
+import { triggerDebouncedDriveUpload } from '../../services/googleDrive/driveSyncTrigger';
 
 export const getCustomExercisesCount = async (): Promise<number> => {
   try {
@@ -58,18 +59,21 @@ export const deleteExercise = async (id: number) => {
   const conn = getDB();
   await conn.runAsync('DELETE FROM exercises WHERE id = ?', [id]);
   invalidateExerciseDetailCache(id);
+  triggerDebouncedDriveUpload('exercise_delete', 8000);
 };
 
 export const updateExerciseDefaultVariation = async (exerciseId: number, variation: string | null) => {
   const conn = getDB();
   await conn.runAsync('UPDATE exercises SET default_variation = ? WHERE id = ?', [variation, exerciseId]);
   invalidateExerciseDetailCache(exerciseId);
+  triggerDebouncedDriveUpload('exercise_update', 8000);
 };
 
 export const updateExerciseDefaultStance = async (exerciseId: number, stance: string | null) => {
   const conn = getDB();
   await conn.runAsync('UPDATE exercises SET default_stance = ? WHERE id = ?', [stance, exerciseId]);
   invalidateExerciseDetailCache(exerciseId);
+  triggerDebouncedDriveUpload('exercise_update', 8000);
 };
 
 export const updateExerciseWeightStep = async (exerciseId: number, weightStep: number) => {
@@ -82,6 +86,7 @@ export const updateExerciseRestSeconds = async (exerciseId: number, restSeconds:
   const conn = getDB();
   await conn.runAsync('UPDATE exercises SET rest_seconds = ? WHERE id = ?', [restSeconds, exerciseId]);
   invalidateExerciseDetailCache(exerciseId);
+  triggerDebouncedDriveUpload('exercise_rest_update', 8000);
 };
 
 export const updateExerciseWarmupThreshold = async (
@@ -195,4 +200,7 @@ export const restorePresets = async (exerciseNames: string[], routineTitles: str
       }
     }
   });
+  if (routineTitles.length > 0) {
+    triggerDebouncedDriveUpload('routine_preset_restore', 8000);
+  }
 };

@@ -587,37 +587,47 @@ export async function upsertTextFileInFolder(params: {
     targetFileId = existing?.id;
   }
 
-  const boundary = `treno_drive_boundary_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const metadata = targetFileId
-    ? { name: fileName, mimeType }
-    : { name: fileName, mimeType, parents: [folderId] };
+  const performUpsert = async (fileId?: string): Promise<Response> => {
+    const boundary = `treno_drive_boundary_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const metadata = fileId
+      ? { name: fileName, mimeType }
+      : { name: fileName, mimeType, parents: [folderId] };
 
-  const multipartBody =
-    `--${boundary}\r\n` +
-    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
-    `${JSON.stringify(metadata)}\r\n` +
-    `--${boundary}\r\n` +
-    `Content-Type: ${mimeType}; charset=UTF-8\r\n\r\n` +
-    `${content}\r\n` +
-    `--${boundary}--`;
+    const multipartBody =
+      `--${boundary}\r\n` +
+      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Type: ${mimeType}; charset=UTF-8\r\n\r\n` +
+      `${content}\r\n` +
+      `--${boundary}--`;
 
-  const url = targetFileId
-    ? `${DRIVE_UPLOAD_API}/${encodeURIComponent(
-        targetFileId
-      )}?uploadType=multipart&fields=id,name,mimeType,modifiedTime`
-    : `${DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,name,mimeType,modifiedTime`;
+    const url = fileId
+      ? `${DRIVE_UPLOAD_API}/${encodeURIComponent(
+          fileId
+        )}?uploadType=multipart&fields=id,name,mimeType,modifiedTime`
+      : `${DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,name,mimeType,modifiedTime`;
 
-  const res = await fetchDriveWithRetry(
-    url,
-    {
-      method: targetFileId ? 'PATCH' : 'POST',
-      headers: {
-        'Content-Type': `multipart/related; boundary=${boundary}`,
+    return await fetchDriveWithRetry(
+      url,
+      {
+        method: fileId ? 'PATCH' : 'POST',
+        headers: {
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body: multipartBody,
       },
-      body: multipartBody,
-    },
-    interactive
-  );
+      interactive
+    );
+  };
+
+  let res = await performUpsert(targetFileId);
+
+  // キャッシュ済みファイルIDが外部で削除されていた場合（404）のみ再検索・再作成する
+  if (res.status === 404 && existingFileId && targetFileId === existingFileId) {
+    const refound = await findFileInFolder(folderId, fileName, interactive);
+    res = await performUpsert(refound?.id);
+  }
 
   if (!res.ok) {
     throw new Error(await parseDriveError(res, `アップロード失敗 (${fileName})`));

@@ -32,10 +32,43 @@ function safeDateISO(val?: string | null): string {
   return normalizeToDateISO(val) || '';
 }
 
-function getDateDaysAgoISO(daysAgo: number): string {
-  const d = new Date();
+function getDateDaysAgoISO(daysAgo: number, baseDate: Date = new Date()): string {
+  const d = new Date(baseDate.getTime());
   d.setDate(d.getDate() - daysAgo);
   return toLocalDateISO(d);
+}
+
+/**
+ * 依存ライブラリ不要の軽量・決定論的コンテンツハッシュ（FNV-1a 64bit相当: 32bit×2）
+ * generatedAt / exportedAt / sourceRevision を除いた正規化データから算出する
+ */
+export function computeDriveContentHash(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + ((i + 1) & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const part2 = (h2 >>> 0).toString(16).padStart(8, '0');
+  return `${part1}${part2}`;
+}
+
+function stableStringify(value: unknown): string {
+  if (value === null || value === undefined) return JSON.stringify(value);
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys
+    .filter((k) => obj[k] !== undefined)
+    .map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`)
+    .join(',')}}`;
 }
 
 function safeJsonParse<T>(raw: string | undefined, fallback: T): T {
@@ -51,8 +84,29 @@ function safeJsonParse<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
+export interface DriveExportPeriod {
+  workoutsFrom: string;
+  workoutsTo: string;
+  lifelogFrom: string;
+  lifelogTo: string;
+}
+
+export interface BuildDriveExportOptions {
+  exportedAt?: string;
+  sourceRevision?: number;
+  now?: Date;
+  snapshotIdOverride?: string;
+}
+
 export interface BuiltDriveExportBundle {
   exportedAt: string;
+  generatedAt: string;
+  snapshotDate: string;
+  snapshotId: string;
+  sourceRevision: number;
+  contentHash: string;
+  period: DriveExportPeriod;
+  latestWorkoutDate: string | null;
   markdownSummary: string;
   jsonContent: string;
   agentGuideMarkdown: string;
@@ -62,10 +116,24 @@ export interface BuiltDriveExportBundle {
  * アプリ内のトレーニング・栄養・水分・体組成・24時間管理・ルーティン・習慣・AIメモリを収集し、
  * AIエージェント用の Markdown サマリー、JSON エクスポート、ガイド文書を生成する。
  */
-export async function buildDriveExportBundle(): Promise<BuiltDriveExportBundle> {
-  const exportedAt = new Date().toISOString();
-  const cutoff14ISO = getDateDaysAgoISO(14);
-  const cutoff7ISO = getDateDaysAgoISO(7);
+export async function buildDriveExportBundle(
+  options?: BuildDriveExportOptions
+): Promise<BuiltDriveExportBundle> {
+  const nowDate = options?.now ? new Date(options.now.getTime()) : new Date();
+  const exportedAt = options?.exportedAt || nowDate.toISOString();
+  const sourceRevision =
+    typeof options?.sourceRevision === 'number' && Number.isFinite(options.sourceRevision)
+      ? Math.max(0, Math.floor(options.sourceRevision))
+      : 0;
+  const snapshotDate = toLocalDateISO(nowDate);
+  const cutoff14ISO = getDateDaysAgoISO(14, nowDate);
+  const cutoff7ISO = getDateDaysAgoISO(7, nowDate);
+  const period: DriveExportPeriod = {
+    workoutsFrom: cutoff14ISO,
+    workoutsTo: snapshotDate,
+    lifelogFrom: cutoff7ISO,
+    lifelogTo: snapshotDate,
+  };
 
   const [
     allSettings,
@@ -301,10 +369,16 @@ export async function buildDriveExportBundle(): Promise<BuiltDriveExportBundle> 
       };
     });
 
-  const jsonPayload = {
-    schemaVersion: 1,
-    exportedAt,
-    timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
+  const latestWorkoutDate = detailedWorkouts.reduce<string | null>((latest, w) => {
+    if (!w.date) return latest;
+    if (!latest || w.date > latest) return w.date;
+    return latest;
+  }, null);
+
+  const canonicalData = {
+    snapshotDate,
+    period,
+    latestWorkoutDate,
     userProfileAndGoals: {
       aiCoachMemory: aiMemory,
       nutritionGoals,
@@ -371,11 +445,30 @@ export async function buildDriveExportBundle(): Promise<BuiltDriveExportBundle> 
     },
   };
 
+  const contentHash = computeDriveContentHash(stableStringify(canonicalData));
+  const snapshotId =
+    options?.snapshotIdOverride || `snap_${snapshotDate}_${contentHash.slice(0, 12)}`;
+
+  const jsonPayload = {
+    schemaVersion: 1,
+    exportedAt,
+    generatedAt: exportedAt,
+    snapshotId,
+    sourceRevision,
+    contentHash,
+    timezoneOffsetMinutes: -nowDate.getTimezoneOffset(),
+    ...canonicalData,
+  };
+
   // Markdown サマリーの生成
   const lines: string[] = [];
   lines.push('# TreNote ユーザー記録コンテキスト（AIトレーナー参照用）');
   lines.push(`- 最終更新: ${exportedAt}`);
-  lines.push(`- 抽出期間: ワークアウト直近14日間 / 栄養・水分・習慣・24時間管理直近7日間`);
+  lines.push(`- スナップショットID: ${snapshotId} (rev: ${sourceRevision})`);
+  lines.push(
+    `- 抽出期間: ワークアウト直近14日間 (${cutoff14ISO}〜${snapshotDate}) / 栄養・水分・習慣・24時間管理直近7日間 (${cutoff7ISO}〜${snapshotDate})`
+  );
+  lines.push(`- 最新ワークアウト日: ${latestWorkoutDate ?? '直近14日間の記録なし'}`);
   lines.push('');
 
   lines.push('## 1. AIトレーナー記憶メモリ & 目標設定');
@@ -608,6 +701,13 @@ export async function buildDriveExportBundle(): Promise<BuiltDriveExportBundle> 
 
   return {
     exportedAt,
+    generatedAt: exportedAt,
+    snapshotDate,
+    snapshotId,
+    sourceRevision,
+    contentHash,
+    period,
+    latestWorkoutDate,
     markdownSummary: lines.join('\n'),
     jsonContent: JSON.stringify(jsonPayload, null, 2),
     agentGuideMarkdown: buildAgentGuideMarkdown(),
@@ -661,9 +761,12 @@ export function buildAgentGuideMarkdown(folderPath?: string): string {
 1. **\`trainer_context_summary.md\`**（アプリが自動更新 / 読み取り専用）
    - ユーザーの直近14日間の筋トレ実績、現在のマイ ルーティン、登録済み自炊レシピ、直近7日間の栄養・水分・習慣・24時間管理ログ、体組成、AI記憶メモリを読みやすい Markdown にまとめたレポートです。
    - **まず最初にこのファイルを読むことで、ユーザーの現状を素早く把握できます。**
+   - 冒頭に \`最終更新\` / \`スナップショットID\`（\`rev\` 付き）/ \`抽出期間\` / \`最新ワークアウト日\` が記載されています。
 
 2. **\`app_records_export.json\`**（アプリが自動更新 / 読み取り専用）
    - 上記データの機械可読な完全 JSON です。種目名、既存ルーティンID、既存自炊レシピID、24時間管理の活動ピース名などを正確に参照したい場合に使ってください。
+   - \`trainer_context_summary.md\` と同一スナップショットから生成され、\`exportedAt\` / \`generatedAt\` / \`snapshotId\` / \`sourceRevision\` / \`period\` / \`latestWorkoutDate\` を持ちます。
+   - **鮮度・整合性チェックの推奨**: \`trainer_context_summary.md\` の \`スナップショットID\` と \`app_records_export.json\` の \`snapshotId\`（または \`最終更新\` と \`generatedAt\`）を比較し、通信中断等で一時的に片側だけ古くなっている場合は、より新しい方の \`snapshotId\` / \`generatedAt\` を正として判断し、必要に応じて \`app_records_export.json\` を確認してください。
 
 3. **\`ai_agent_proposals.json\`**（AIエージェントが編集 → アプリが自動読み込み）
    - トレーナーとしてのアドバイス、新しい筋トレメニュー（マイ ルーティン）、自炊レシピ（材料・分量・栄養・作り方手順）、新しいデイリールーティン、24時間管理（予定・実績タイムログ・基本スケジュール・テンプレート・活動ピース）、習慣カウンター（習慣項目の作成/更新/削除・日別達成回数の記録）、体組成記録（体重・体脂肪率・筋肉量・LBM・身体サイズ等）、AI記憶メモリへの追記を書き込むファイルです。

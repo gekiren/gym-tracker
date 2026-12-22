@@ -110,9 +110,9 @@ export const saveWorkout = async (
     invalidateExerciseDetailCache(ex.exercise_id);
   }
 
-  // ワークアウト保存完了後の非同期バックアップ（3秒デバウンスで退避）
+  // ワークアウト保存完了後の非同期バックアップ（3秒デバウンスで退避）＆Google Driveへ速やかに反映
   triggerDebouncedDataBackup('workout_save', 3000);
-  triggerDebouncedDriveUpload('workout_save', 10000);
+  triggerDebouncedDriveUpload('workout_save', 1000);
 
   return workoutId;
 };

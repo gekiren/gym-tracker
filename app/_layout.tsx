@@ -47,6 +47,7 @@ import { useGoogleDriveSyncStore } from '../src/store/googleDriveSyncStore';
 import {
   approvePendingProposal,
   checkDriveForProposals,
+  ensureFreshDriveUpload,
   flushPendingDriveUpload,
 } from '../src/services/googleDriveSyncService';
 
@@ -356,9 +357,12 @@ export default function RootLayout() {
       syncHealthData({ reason: 'periodic' }).catch(console.error);
     }, 15 * 60 * 1000);
 
-    // Google Drive AI提案の定時チェックタイマー (アクティブ時5分ごと)
+    // Google Drive AI同期の定時チェックタイマー (アクティブ時5分ごと: 提案取得 + 未送信/片側遅延/日付変更回復)
     const driveSyncInterval = setInterval(() => {
       if (AppState.currentState === 'active') {
+        ensureFreshDriveUpload('periodic', { bypassBackoff: false }).catch((err: unknown) => {
+          console.warn('Periodic Google Drive freshness check failed:', err);
+        });
         checkDriveForProposals({ interactive: false, reason: 'periodic' }).catch((err: unknown) => {
           console.warn('Periodic Google Drive proposal check failed:', err);
         });
@@ -385,6 +389,10 @@ export default function RootLayout() {
         // アプリフォアグラウンド復帰時にObsidian定時・起動時同期チェック
         syncLifelogToObsidian(false, { trigger: 'foreground' }).catch((err: unknown) => {
           console.warn('Obsidian lifelog sync on active failed:', err);
+        });
+        // Google Drive AI同期の未送信変更・片側遅延・日付変更を自動回復
+        ensureFreshDriveUpload('app_active', { bypassBackoff: true }).catch((err: unknown) => {
+          console.warn('Google Drive freshness check on active failed:', err);
         });
         // Google Drive AI提案の自動チェック
         checkDriveForProposals({ interactive: false, reason: 'app_active' }).catch((err: unknown) => {
